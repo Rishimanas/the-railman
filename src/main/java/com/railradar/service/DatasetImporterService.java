@@ -9,7 +9,9 @@ import com.railradar.model.Station;
 import com.railradar.model.TrainSchedule;
 import com.railradar.repository.StationRepository;
 import com.railradar.repository.TrainScheduleRepository;
-import jakarta.annotation.PostConstruct;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
@@ -38,7 +40,8 @@ public class DatasetImporterService {
         this.txManager = txManager;
     }
 
-    @PostConstruct
+    @Async
+    @EventListener(ApplicationReadyEvent.class)
     public void importDataIfEmpty() {
         TransactionTemplate txTemplate = new TransactionTemplate(txManager);
         txTemplate.executeWithoutResult(status -> {
