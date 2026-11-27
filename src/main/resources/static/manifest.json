@@ -1,0 +1,15 @@
+{
+  "name": "The Railman - Live Crowd GPS & Indian Railways Radar",
+  "short_name": "The Railman",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2855/2855551.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

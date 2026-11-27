@@ -1,0 +1,4 @@
+﻿target/
+railradar-db*
+.idea/
+*.iml

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indian Railways Live Radar (Crowd GPS + Timetable)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: #0f172a; color: #f8fafc; overflow: hidden; }
+    #map { height: 100vh; width: 100vw; z-index: 1; }
+
+    .topbar {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 1000; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px);
+      border: 1px solid #334155; border-radius: 12px; padding: 10px 16px;
+      display: flex; gap: 10px; align-items: center; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      width: min(96vw, 860px);
+    }
+    .topbar input {
+      flex: 1; background: #1e293b; border: 1px solid #475569; color: #fff;
+      padding: 8px 12px; border-radius: 8px; outline: none; font-size: 14px;
+    }
+    .badge {
+      background: #10b981; color: #0f172a; font-size: 12px; font-weight: 800;
+      padding: 6px 10px; border-radius: 8px; white-space: nowrap;
+    }
+    .btn {
+      background: #0284c7; color: #fff; border: none; padding: 8px 14px;
+      border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .btn-onboard {
+      background: #f59e0b; color: #0f172a; border: none; padding: 8px 12px;
+      border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 800; white-space: nowrap;
+    }
+    .btn-onboard.active {
+      background: #16a34a; color: #fff; animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.78; } 100% { opacity: 1; } }
+
+    .station-box {
+      width: 10px; height: 10px; background: #ffffff; border: 2px solid #0f172a;
+      box-shadow: 0 0 0 2px #38bdf8; border-radius: 2px;
+    }
+    .station-label {
+      background: rgba(15, 23, 42, 0.88); color: #e2e8f0; border: 1px solid #475569;
+      padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600;
+      white-space: nowrap; transform: translate(10px, -14px); pointer-events: none;
+    }
+    .train-pin-wrapper { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+    .train-tag {
+      background: #ef4444; color: #fff; font-weight: 700; font-size: 11px;
+      padding: 2px 7px; border-radius: 999px; border: 1.5px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5); margin-bottom: 2px;
+    }
+    .train-tag.crowd { background: #16a34a; }
+    .train-dot { width: 14px; height: 14px; background: #facc15; border: 3px solid #0f172a; border-radius: 50%; }
+
+    .info-panel {
+      position: absolute; bottom: 20px; left: 16px; z-index: 1000;
+      background: rgba(15, 23, 42, 0.95); border: 1px solid #334155;
+      padding: 12px 16px; border-radius: 10px; font-size: 12px; line-height: 1.7; max-width: 420px;
+    }
+    .popup-card { min-width: 275px; line-height: 1.55; font-size: 12.5px; }
+    .popup-title { font-size: 14px; font-weight: 700; color: #0284c7; }
+    .crossing-box {
+      background: #eff6ff; border-left: 3px solid #0284c7; padding: 5px 8px;
+      margin-top: 6px; border-radius: 4px; color: #0f172a; font-weight: 600;
+    }
+    .crowd-pill {
+      display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700;
+      background: #dcfce7; color: #15803d; margin-top: 4px;
+    }
+    .sched-pill {
+      display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700;
+      background: #fef3c7; color: #b45309; margin-top: 4px;
+    }
+
+    /* Mandatory Mode Selection Modal on App Open */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px);
+      z-index: 2000; display: flex; align-items: center; justify-content: center;
+    }
+    .modal-box {
+      background: #1e293b; border: 1px solid #475569; border-radius: 16px;
+      padding: 24px; width: min(92vw, 440px); text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .modal-box h2 { font-size: 18px; color: #38bdf8; margin-bottom: 8px; }
+    .modal-box p { font-size: 13px; color: #cbd5e1; margin-bottom: 16px; line-height: 1.5; }
+    .modal-box input {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #64748b;
+      background: #0f172a; color: #fff; font-size: 14px; margin-bottom: 12px;
+    }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions button { flex: 1; padding: 10px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+  <!-- Mandatory On-Board vs Home Tracker Prompt -->
+  <div class="modal-backdrop" id="modeModal">
+    <div class="modal-box">
+      <h2>🚆 How are you tracking today?</h2>
+      <p>If you are inside a train, enable <b>On-Board GPS</b> to unlock live coach speedometer, station alarm & help home trackers see exact live location.</p>
+      <input type="text" id="modalTrainInput" placeholder="Enter Train No (e.g. 12245, 18045, 12277)..." />
+      <div class="modal-actions">
+        <button style="background:#16a34a; color:#fff;" onclick="startAsOnboard()">📍 I'm Inside Train (GPS ON)</button>
+        <button style="background:#334155; color:#e2e8f0;" onclick="startAsHomeViewer()">🏠 Tracking From Home</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <span class="badge" id="istClockBadge">IST LIVE</span>
+    <input type="text" id="trainInput" placeholder="Search Train No (e.g. 12245, 18045, 12277)..." />
+    <button class="btn" onclick="trackSingleTrain()">Track Train</button>
+    <button class="btn-onboard" id="onboardToggleBtn" onclick="toggleOnboardGps()">📍 On-Board GPS: OFF</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="info-panel" id="infoPanel">
+    <b>Hybrid Crowd GPS + Timetable Engine</b><br>
+    <span style="color:#94a3b8;">On-board passengers broadcast live GPS; home viewers receive real-time fused position.</span>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_BASE = "http://localhost:8080/api";
+    const SESSION_ID = "user_" + Math.random().toString(36).substring(2, 10);
+    let onboardWatchId = null;
+    let onboardTrainNo = null;
+
+    const map = L.map('map', { zoomControl: false }).setView([20.27, 85.84], 7);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '&copy; Esri & OpenStreetMap', maxZoom: 18
+    }).addTo(map);
+
+    const viewportStationLayer = L.layerGroup().addTo(map);
+    const liveTrainsLayer = L.layerGroup().addTo(map);
+    const selectedRouteLayer = L.layerGroup().addTo(map);
+
+    setInterval(() => {
+      const now = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('istClockBadge').innerText = `IST ${now}`;
+    }, 1000);
+
+    function startAsOnboard() {
+      const tNo = document.getElementById('modalTrainInput').value.trim();
+      if (!tNo) { alert("Please enter your train number first!"); return; }
+      document.getElementById('trainInput').value = tNo;
+      document.getElementById('modeModal').style.display = 'none';
+      trackSingleTrain(tNo, true);
+      enableOnboardGps(tNo);
+    }
+
+    function startAsHomeViewer() {
+      const tNo = document.getElementById('modalTrainInput').value.trim();
+      document.getElementById('modeModal').style.display = 'none';
+      if (tNo) {
+        document.getElementById('trainInput').value = tNo;
+        trackSingleTrain(tNo, true);
+      }
+    }
+
+    function toggleOnboardGps() {
+      if (onboardWatchId !== null) {
+        navigator.geolocation.clearWatch(onboardWatchId);
+        onboardWatchId = null;
+        onboardTrainNo = null;
+        const btn = document.getElementById('onboardToggleBtn');
+        btn.classList.remove('active');
+        btn.innerText = "📍 On-Board GPS: OFF";
+        return;
+      }
+      const tNo = document.getElementById('trainInput').value.trim();
+      if (!tNo) { alert("Enter the train number you are travelling in first!"); return; }
+      enableOnboardGps(tNo);
+    }
+
+    function enableOnboardGps(trainNo) {
+      if (!navigator.geolocation) { alert("GPS not supported on this browser."); return; }
+      onboardTrainNo = trainNo;
+      const btn = document.getElementById('onboardToggleBtn');
+      btn.classList.add('active');
+      btn.innerText = `🟢 Broadcasting ${trainNo}`;
+
+      onboardWatchId = navigator.geolocation.watchPosition(async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const speedKmph = pos.coords.speed ? (pos.coords.speed * 3.6) : 0;
+
+        try {
+          const res = await fetch(`${API_BASE}/trains/${trainNo}/ping?sessionId=${SESSION_ID}&lat=${lat}&lng=${lng}&speed=${speedKmph.toFixed(1)}`, {
+            method: 'POST'
+          });
+          const data = await res.json();
+          if (!data.accepted) {
+            alert("GPS Rejected: " + data.message);
+            toggleOnboardGps();
+          } else {
+            trackSingleTrain(trainNo, false);
+          }
+        } catch (e) {}
+      }, (err) => {
+        alert("Location permission is required for On-Board Mode.");
+        toggleOnboardGps();
+      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
+    }
+
+    function buildTrainPopupHtml(t) {
+      const isCrowd = t.onboardCount && t.onboardCount > 0;
+      const sourcePill = isCrowd
+        ? `<span class="crowd-pill">🟢 ${t.liveSource} • ${t.speedKmph} km/h</span>`
+        : `<span class="sched-pill">⏱️ ${t.liveSource} (No On-Board GPS yet)</span>`;
+
+      const crossName = t.crossingStationName || t.nearestStationName;
+      const crossCode = t.crossingStationCode || t.nearestStationCode;
+      const crossDist = (t.crossingDistanceKm !== undefined) ? t.crossingDistanceKm : t.distanceKm;
+
+      return `
+        <div class="popup-card">
+          <div class="popup-title">${t.trainNumber} - ${t.trainName || 'Express'}</div>
+          ${sourcePill}
+          <div class="crossing-box">
+            🚆 ${t.crossingStatus || 'Crossing'}: <span style="color:#0369a1;">${crossName} (${crossCode})</span> • ${crossDist} km
+          </div>
+          <div style="margin-top:5px;"><b>Section:</b> ${t.sectionFromName} (<b>${t.sectionFromCode}</b>) &rarr; ${t.sectionToName} (<b>${t.sectionToCode}</b>)</div>
+          <div style="color:#475569; font-size:11.5px; margin-top:3px;"><b>Sched Dep (${t.sectionFromCode}):</b> ${t.lastDeparture} | <b>Sched Arr (${t.sectionToCode}):</b> ${t.nextArrival}</div>
+        </div>
+      `;
+    }
+
+    async function loadStationsInView() {
+      if (map.getZoom() < 9) { viewportStationLayer.clearLayers(); return; }
+      const b = map.getBounds();
+      try {
+        const res = await fetch(`${API_BASE}/stations?minLat=${b.getSouth()}&maxLat=${b.getNorth()}&minLng=${b.getWest()}&maxLng=${b.getEast()}`);
+        const stations = await res.json();
+        viewportStationLayer.clearLayers();
+        stations.forEach(st => {
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="station-box"></div><div class="station-label">${st.code}</div>`,
+            iconSize: [10, 10], iconAnchor: [5, 5]
+          });
+          L.marker([st.latitude, st.longitude], { icon }).addTo(viewportStationLayer).bindPopup(`<b>${st.name} (${st.code})</b>`);
+        });
+      } catch (e) {}
+    }
+
+    async function loadLiveTrainsInView() {
+      const b = map.getBounds();
+      try {
+        const res = await fetch(`${API_BASE}/radar/live?minLat=${b.getSouth()}&maxLat=${b.getNorth()}&minLng=${b.getWest()}&maxLng=${b.getEast()}`);
+        const trains = await res.json();
+        liveTrainsLayer.clearLayers();
+
+        trains.forEach(t => {
+          const isCrowd = t.onboardCount && t.onboardCount > 0;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="train-pin-wrapper"><div class="train-tag ${isCrowd ? 'crowd' : ''}">${t.trainNumber}</div><div class="train-dot"></div></div>`,
+            iconSize: [52, 36], iconAnchor: [26, 28]
+          });
+          const marker = L.marker([t.lat, t.lng], { icon }).addTo(liveTrainsLayer);
+          marker.bindPopup(buildTrainPopupHtml(t));
+          marker.on('click', () => trackSingleTrain(t.trainNumber, false));
+        });
+      } catch (err) {}
+    }
+
+    async function trackSingleTrain(trainNoParam, shouldFly = true) {
+      const trainNo = (trainNoParam || document.getElementById('trainInput').value).trim();
+      if (!trainNo) return;
+
+      try {
+        const [routeRes, liveRes] = await Promise.all([
+          fetch(`${API_BASE}/trains/${trainNo}/route`),
+          fetch(`${API_BASE}/trains/${trainNo}/live`)
+        ]);
+        const stops = await routeRes.json();
+        const livePos = liveRes.ok ? await liveRes.json().catch(() => null) : null;
+        if (!stops || stops.length === 0) return;
+
+        selectedRouteLayer.clearLayers();
+        const coords = stops.map(s => [s.lat, s.lng]);
+        const poly = L.polyline(coords, { color: '#0284c7', weight: 4.5, opacity: 0.9 }).addTo(selectedRouteLayer);
+        if (shouldFly) map.fitBounds(poly.getBounds(), { padding: [50, 50] });
+
+        stops.forEach((st, idx) => {
+          const isCommercial = idx === 0 || idx === stops.length - 1 || (st.arrival && st.departure && st.arrival !== st.departure && st.arrival !== 'None');
+          if (!isCommercial) return;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="station-box" style="box-shadow:0 0 0 2px #f59e0b;"></div><div class="station-label">${st.code}</div>`,
+            iconSize: [10, 10], iconAnchor: [5, 5]
+          });
+          L.marker([st.lat, st.lng], { icon }).addTo(selectedRouteLayer)
+            .bindPopup(`<b>Halt: ${st.name} (${st.code})</b><br>Arr: ${st.arrival} | Dep: ${st.departure}`);
+        });
+
+        if (livePos) {
+          const isCrowd = livePos.onboardCount && livePos.onboardCount > 0;
+          const activeIcon = L.divIcon({
+            className: '',
+            html: `<div class="train-pin-wrapper"><div class="train-tag ${isCrowd ? 'crowd' : ''}">${livePos.trainNumber}</div><div class="train-dot"></div></div>`,
+            iconSize: [54, 36], iconAnchor: [27, 28]
+          });
+          const m = L.marker([livePos.lat, livePos.lng], { icon: activeIcon }).addTo(selectedRouteLayer);
+          m.bindPopup(buildTrainPopupHtml(livePos)).openPopup();
+
+          document.getElementById('infoPanel').innerHTML = `
+            <b style="color:#38bdf8; font-size:13px;">${livePos.trainNumber} - ${livePos.trainName}</b><br>
+            <b style="color:#facc15;">${livePos.crossingStatus}:</b> ${livePos.crossingStationName} (${livePos.crossingStationCode}) • ${livePos.crossingDistanceKm} km<br>
+            <b>Source:</b> ${livePos.liveSource}
+          `;
+        }
+      } catch (e) {}
+    }
+
+    map.on('moveend', () => { loadStationsInView(); loadLiveTrainsInView(); });
+    loadStationsInView();
+    loadLiveTrainsInView();
+    setInterval(loadLiveTrainsInView, 10000);
+  </script>
+</body>
+</html>
