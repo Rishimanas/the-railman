@@ -27,16 +27,19 @@ public class DatasetImporterService {
     private final StationRepository stationRepo;
     private final TrainScheduleRepository scheduleRepo;
     private final PlatformTransactionManager txManager;
+    private final TrainDataPatchService patchService;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public DatasetImporterService(StationRepository stationRepo,
                                   TrainScheduleRepository scheduleRepo,
-                                  PlatformTransactionManager txManager) {
+                                  PlatformTransactionManager txManager,
+                                  TrainDataPatchService patchService) {
         this.stationRepo = stationRepo;
         this.scheduleRepo = scheduleRepo;
         this.txManager = txManager;
+        this.patchService = patchService;
     }
 
     private record RawStop(long id, String trainNo, String trainName, String stationCode, String arrival, String departure, int day) {}
@@ -167,7 +170,7 @@ public class DatasetImporterService {
                             totalStops += batch.size();
                         }
                         byTrain.clear();
-                        System.out.println("Imported All Train Schedules: " + totalStops);
+                        System.out.println("Imported All Train Schedules: " + totalStops);`r`n                        patchService.patchLegacyTrains();
                     }
                 }
             } catch (Exception e) {
