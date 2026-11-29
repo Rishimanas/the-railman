@@ -156,6 +156,7 @@ public class DatasetImporterService {
                                         entityManager.clear();
                                         totalStops += batch.size();
                                         batch.clear();
+                                        Thread.sleep(20);
                                     }
                                 }
                                 if (!batch.isEmpty()) {
