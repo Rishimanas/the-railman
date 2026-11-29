@@ -1,21 +1,23 @@
 package com.railradar.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.railradar.model.TrainSchedule;
 import com.railradar.repository.StationRepository;
 import com.railradar.repository.TrainScheduleRepository;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class RapidApiLiveService {
@@ -23,6 +25,14 @@ public class RapidApiLiveService {
     private final LiveRadarService radarService;
     private final TrainScheduleRepository scheduleRepo;
     private final StationRepository stationRepo;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(6))
+            .build();
+
+    @Value("${RAILRADAR_API_KEY:}")
+    private String apiKey;
+
     private final Map<String, Long> lastFetchedEpoch = new ConcurrentHashMap<>();
     private static final long CACHE_TTL_SECONDS = 300;
 
@@ -36,121 +46,113 @@ public class RapidApiLiveService {
 
     public void syncLiveStatusIfNeeded(String trainNumber) {
         String cleanNo = trainNumber.trim();
-        // If train is a newly introduced 2026 train not in base dataset, fetch & cache its 2026 route
+        if (apiKey == null || apiKey.isBlank()) {
+            return;
+        }
+
+        // 1. Auto-discover & persist 2026 route in H2 if train is not in base dataset
         if (scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(cleanNo).isEmpty()) {
             fetchAndCache2026Schedule(cleanNo);
         }
 
+        // 2. Sync live delay every 5 minutes
         long now = Instant.now().getEpochSecond();
         Long last = lastFetchedEpoch.get(cleanNo);
         if (last != null && (now - last) < CACHE_TTL_SECONDS) {
             return;
         }
 
-        Integer detectedDelay = fetchFreeLiveDelayMinutes(cleanNo);
+        Integer detectedDelay = fetchRailRadarLiveDelay(cleanNo);
         if (detectedDelay != null) {
             radarService.updateTrainDelay(cleanNo, detectedDelay);
             lastFetchedEpoch.put(cleanNo, now);
-            System.out.println("[FREE LIVE SYNC] Train " + cleanNo + " -> Delay: " + detectedDelay + " mins");
+            System.out.println("[RAILRADAR 2026 SYNC] Train " + cleanNo + " -> Delay: " + detectedDelay + " mins");
         }
     }
 
     private void fetchAndCache2026Schedule(String trainNumber) {
         try {
-            Document doc = Jsoup.connect("https://runningstatus.in/status/" + trainNumber + "-today")
-                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
-                    .timeout(6000)
-                    .get();
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.railradar.in/v1/legacy/trains/" + trainNumber + "?dataType=static"))
+                    .header("Authorization", "Bearer " + apiKey.trim())
+                    .header("Accept", "application/json")
+                    .timeout(Duration.ofSeconds(8))
+                    .GET()
+                    .build();
 
-            String title = doc.title().replaceAll("(?i)\\s*Live Train Running Status.*", "").trim();
-            if (title.isEmpty()) title = "Train " + trainNumber + " (2026)";
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) {
+                System.out.println("[RAILRADAR SCHEDULE] HTTP " + res.statusCode() + " for " + trainNumber);
+                return;
+            }
 
-            Elements rows = doc.select("table tr");
+            JsonNode root = mapper.readTree(res.body());
+            JsonNode data = root.path("data");
+            JsonNode trainNode = data.has("train") ? data.path("train") : data;
+            String trainName = trainNode.path("trainName").asText(
+                    trainNode.path("name").asText("Train " + trainNumber + " (2026)")).trim();
+
+            JsonNode routeArray = data.has("route") ? data.path("route")
+                    : (data.has("stops") ? data.path("stops") : data.path("stations"));
+
+            if (!routeArray.isArray() || routeArray.isEmpty()) {
+                return;
+            }
+
             List<TrainSchedule> discovered = new ArrayList<>();
             int seq = 1;
-            int currentDay = 1;
-            String prevTime = "00:00";
-
-            for (Element tr : rows) {
-                Elements tds = tr.select("td");
-                if (tds.size() < 3) continue;
-
-                String rowText = tr.text();
-                Matcher codeMatcher = Pattern.compile("\\(([A-Z]{2,5})\\)").matcher(rowText);
-                if (!codeMatcher.find()) continue;
-
-                String stCode = codeMatcher.group(1);
-                if (stationRepo.findById(stCode).isEmpty()) continue;
-
-                Matcher timeMatcher = Pattern.compile("\\b(\\d{2}:\\d{2})\\b").matcher(rowText);
-                List<String> times = new ArrayList<>();
-                while (timeMatcher.find()) {
-                    times.add(timeMatcher.group(1));
+            for (JsonNode stop : routeArray) {
+                String stCode = stop.path("stationCode").asText(
+                        stop.path("code").asText(stop.path("station_code").asText(""))).trim();
+                if (stCode.isEmpty() || stationRepo.findById(stCode).isEmpty()) {
+                    continue;
                 }
-                if (times.isEmpty()) continue;
 
-                String arr = times.get(0) + ":00";
-                String dep = (times.size() > 1 ? times.get(1) : times.get(0)) + ":00";
-
-                if (times.get(0).compareTo(prevTime) < 0 && seq > 1) {
-                    currentDay++;
-                }
-                prevTime = times.get(0);
+                String arr = stop.path("arrivalTime").asText(
+                        stop.path("arrival").asText(stop.path("scheduledArrival").asText("None"))).trim();
+                String dep = stop.path("departureTime").asText(
+                        stop.path("departure").asText(stop.path("scheduledDeparture").asText("None"))).trim();
+                int day = stop.path("day").asInt(stop.path("dayCount").asInt(1));
 
                 TrainSchedule ts = new TrainSchedule();
                 ts.setTrainNumber(trainNumber);
-                ts.setTrainName(title);
+                ts.setTrainName(trainName);
                 ts.setStationCode(stCode);
-                ts.setArrivalTime(seq == 1 ? "None" : arr);
-                ts.setDepartureTime(dep);
-                ts.setDayCount(currentDay);
+                ts.setArrivalTime(seq == 1 || arr.isEmpty() ? "None" : arr);
+                ts.setDepartureTime(dep.isEmpty() ? "None" : dep);
+                ts.setDayCount(Math.max(1, day));
                 ts.setStopSequence(seq++);
                 discovered.add(ts);
             }
 
             if (discovered.size() >= 2) {
                 scheduleRepo.saveAll(discovered);
-                System.out.println("[2026 AUTO-DISCOVERY] Saved " + discovered.size() + " stops for new train " + trainNumber);
+                System.out.println("[RAILRADAR 2026 CACHE] Saved " + discovered.size() + " stops for " + trainNumber + " (" + trainName + ")");
             }
         } catch (Exception e) {
-            System.out.println("[2026 AUTO-DISCOVERY] Could not fetch route for " + trainNumber + ": " + e.getMessage());
+            System.out.println("[RAILRADAR SCHEDULE ERROR] " + trainNumber + ": " + e.getMessage());
         }
     }
 
-    private Integer fetchFreeLiveDelayMinutes(String trainNumber) {
-        Integer delay = parseFromUrl("https://railradar.in/train-status/" + trainNumber);
-        if (delay != null) return delay;
-        return parseFromUrl("https://runningstatus.in/status/" + trainNumber + "-today");
-    }
-
-    private Integer parseFromUrl(String url) {
+    private Integer fetchRailRadarLiveDelay(String trainNumber) {
         try {
-            Document doc = Jsoup.connect(url)
-                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
-                    .timeout(4500)
-                    .get();
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.railradar.in/v1/trains/" + trainNumber + "/live"))
+                    .header("Authorization", "Bearer " + apiKey.trim())
+                    .header("Accept", "application/json")
+                    .timeout(Duration.ofSeconds(6))
+                    .GET()
+                    .build();
 
-            String html = doc.html();
-            Matcher jsonDelay = Pattern.compile("\"(?:delayMinutes|delay|lateMins)\"\\s*:\\s*(\\d+)").matcher(html);
-            if (jsonDelay.find()) {
-                return Integer.parseInt(jsonDelay.group(1));
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) {
+                return null;
             }
 
-            String text = doc.text().toUpperCase();
-            Matcher hrMin = Pattern.compile("(\\d+)\\s*(?:H|HR|HRS)\\s*(\\d+)\\s*(?:M|MIN|MINS)\\s*LATE").matcher(text);
-            if (hrMin.find()) {
-                return Integer.parseInt(hrMin.group(1)) * 60 + Integer.parseInt(hrMin.group(2));
-            }
-
-            Matcher onlyMin = Pattern.compile("(?:LATE BY\\s*)?(\\d+)\\s*(?:M|MIN|MINS)\\s*(?:LATE)?").matcher(text);
-            if (onlyMin.find()) {
-                int m = Integer.parseInt(onlyMin.group(1));
-                if (m > 0 && m < 1440) return m;
-            }
-
-            if (text.contains("ON TIME") || text.contains("RIGHT TIME")) {
-                return 0;
-            }
+            JsonNode data = mapper.readTree(res.body()).path("data");
+            if (data.has("delayMinutes")) return data.get("delayMinutes").asInt();
+            if (data.has("delay")) return data.get("delay").asInt();
+            if (data.path("liveData").has("delayMinutes")) return data.path("liveData").get("delayMinutes").asInt();
         } catch (Exception ignored) {
         }
         return null;
