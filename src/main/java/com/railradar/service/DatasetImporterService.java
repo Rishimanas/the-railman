@@ -170,7 +170,8 @@ public class DatasetImporterService {
                             totalStops += batch.size();
                         }
                         byTrain.clear();
-                        System.out.println("Imported All Train Schedules: " + totalStops);`r`n                        patchService.patchLegacyTrains();
+                        System.out.println("Imported All Train Schedules: " + totalStops);
+                        patchService.patchLegacyTrains();
                     }
                 }
             } catch (Exception e) {
