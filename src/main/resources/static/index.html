@@ -646,65 +646,91 @@
     }
 
     async function trackSingleTrain(trainNoParam, shouldFly = true) {
-      const trainNo = (trainNoParam || document.getElementById('trainInput').value).trim();
-      if (!trainNo) return;
-      document.getElementById('trainInput').value = trainNo;
-      try {
-        const [routeRes, liveRes] = await Promise.all([fetch(`${API_BASE}/trains/${trainNo}/route`), fetch(`${API_BASE}/trains/${trainNo}/live`)]);
-        const stops = await routeRes.json();
-        const livePos = liveRes.ok ? await liveRes.json().catch(() => null) : null;
-        if (!stops || stops.length === 0) return;
+  const trainNo = (trainNoParam || document.getElementById('trainInput').value).trim();
+  if (!trainNo) return;
+  document.getElementById('trainInput').value = trainNo;
+  document.getElementById('infoPanel').innerHTML = `<b style="color:var(--accent);">Searching Train ${trainNo}...</b><br><span style="color:var(--text-muted);">Syncing 2026 schedule &amp; live telemetry...</span>`;
 
-        selectedRouteLayer.clearLayers();
-        const latLngs = stops.map(s => [s.lat, s.lng]);
+  try {
+    const liveRes = await fetch(`${API_BASE}/trains/${trainNo}/live`);
+    const livePos = liveRes.ok ? await liveRes.json().catch(() => null) : null;
+    const routeRes = await fetch(`${API_BASE}/trains/${trainNo}/route`);
+    const stops = routeRes.ok ? await routeRes.json().catch(() => []) : [];
 
-        // Dual-layer Glowing Corridor Polyline (Emerald outer aura + Bright Gold core)
-        L.polyline(latLngs, { color: '#34d399', weight: 10, opacity: 0.25 }).addTo(selectedRouteLayer);
-        const poly = L.polyline(latLngs, { color: '#facc15', weight: 4, opacity: 0.95 }).addTo(selectedRouteLayer);
-        if (shouldFly) map.fitBounds(poly.getBounds(), { padding: [65, 65] });
-
-        const commercialOptions = ['<option value="">Set Station Wake-Up Alert...</option>'];
-        stops.forEach((st, idx) => {
-          const isComm = idx === 0 || idx === stops.length - 1 || (st.arrival && st.departure && st.arrival !== st.departure && st.arrival !== 'None');
-          if (!isComm) return;
-          commercialOptions.push(`<option value="${st.code}" ${alarmStationCode === st.code ? 'selected' : ''}>Alert at ${st.name} (${st.code})</option>`);
-          const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [8, 8], iconAnchor: [4, 4] });
-          L.marker([st.lat, st.lng], { icon }).addTo(selectedRouteLayer).bindPopup(`<b>${st.name} (${st.code})</b><br>Arr: ${st.arrival} | Dep: ${st.departure}`);
-        });
-
-        if (livePos) {
-          activeTrainCoords = [livePos.lat, livePos.lng];
-          updateHeroCard(livePos, stops);
-
-          if (alarmStationCode && livePos.crossingStationCode === alarmStationCode && livePos.crossingDistanceKm <= 3.0) {
-            alert(`Approaching ${livePos.crossingStationName}!`);
-            alarmStationCode = "";
-          }
-          const isVerified = livePos.onboardCount && livePos.onboardCount > 0;
-          const activeIcon = L.divIcon({
-            className: '',
-            html: `<div class="cab-pin"><div class="cab-plate active-train ${isVerified ? 'verified' : ''}">${livePos.trainNumber} &bull; ${livePos.trainName}</div><div class="loco-orb">&#128646;</div></div>`,
-            iconSize: [160, 48], iconAnchor: [80, 38]
-          });
-          L.marker([livePos.lat, livePos.lng], { icon: activeIcon }).addTo(selectedRouteLayer);
-
-          const distText = livePos.crossingDistanceKm <= 1.2
-            ? `Passing ${livePos.crossingStationName} (${livePos.crossingStationCode})`
-            : `${livePos.crossingDistanceKm} km from ${livePos.crossingStationName} (${livePos.crossingStationCode})`;
-
-          document.getElementById('infoPanel').innerHTML = `
-            <b style="color:var(--accent); font-size:14px;">${livePos.trainNumber} &bull; ${livePos.trainName}</b><br>
-            <span style="color:#e2e8f0;">${distText} &bull; ${livePos.liveSource}</span>
-            <div class="ribbon-tools">
-              <select onchange="alarmStationCode = this.value">${commercialOptions.join('')}</select>
-              <button class="spot-btn" onclick="logCrossingSighting('${livePos.trainNumber}')">Spotted Here</button>
-            </div>
-          `;
-        }
-      } catch (e) {}
+    if (!stops || stops.length === 0) {
+      document.getElementById('infoPanel').innerHTML = `<b style="color:#f87171;">Train ${trainNo} not found yet</b><br><span style="color:var(--text-muted);">Database is still warming up—try again in 30 seconds.</span>`;
+      return;
     }
 
-    map.on('moveend', () => { loadStationsInView(); loadLiveTrainsInView(); });
+    selectedRouteLayer.clearLayers();
+    const latLngs = stops.map(s => [s.lat, s.lng]);
+
+    L.polyline(latLngs, { color: '#34d399', weight: 10, opacity: 0.25 }).addTo(selectedRouteLayer);
+    const poly = L.polyline(latLngs, { color: '#facc15', weight: 4, opacity: 0.95 }).addTo(selectedRouteLayer);
+    if (shouldFly) map.fitBounds(poly.getBounds(), { padding: [65, 65] });
+
+    const commercialOptions = ['<option value="">Set Station Wake-Up Alert...</option>'];
+    stops.forEach((st, idx) => {
+      const isComm = idx === 0 || idx === stops.length - 1 || (st.arrival && st.departure && st.arrival !== st.departure && st.arrival !== 'None');
+      if (!isComm) return;
+      commercialOptions.push(`<option value="${st.code}" ${alarmStationCode === st.code ? 'selected' : ''}>Alert at ${st.name} (${st.code})</option>`);
+      const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [8, 8], iconAnchor: [4, 4] });
+      L.marker([st.lat, st.lng], { icon }).addTo(selectedRouteLayer).bindPopup(`<b>${st.name} (${st.code})</b><br>Arr: ${st.arrival} | Dep: ${st.departure}`);
+    });
+
+    const fallbackPos = livePos || {
+      trainNumber: trainNo,
+      trainName: stops[0].trainName || `Train ${trainNo}`,
+      lat: stops[0].lat,
+      lng: stops[0].lng,
+      sectionFromName: stops[0].name,
+      sectionFromCode: stops[0].code,
+      sectionToName: stops[stops.length - 1].name,
+      sectionToCode: stops[stops.length - 1].code,
+      crossingStationName: stops[0].name,
+      crossingStationCode: stops[0].code,
+      crossingDistanceKm: 0,
+      nextArrival: stops[0].departure || '--',
+      liveSource: 'Scheduled / Not Currently Running'
+    };
+
+    activeTrainCoords = [fallbackPos.lat, fallbackPos.lng];
+    updateHeroCard(fallbackPos, stops);
+
+    if (livePos) {
+      if (alarmStationCode && livePos.crossingStationCode === alarmStationCode && livePos.crossingDistanceKm <= 3.0) {
+        alert(`Approaching ${livePos.crossingStationName}!`);
+        alarmStationCode = "";
+      }
+      const isVerified = livePos.onboardCount && livePos.onboardCount > 0;
+      const activeIcon = L.divIcon({
+        className: '',
+        html: `<div class="cab-pin"><div class="cab-plate active-train ${isVerified ? 'verified' : ''}">${livePos.trainNumber} &bull; ${livePos.trainName}</div><div class="loco-orb">&#128646;</div></div>`,
+        iconSize: [160, 48], iconAnchor: [80, 38]
+      });
+      L.marker([livePos.lat, livePos.lng], { icon: activeIcon }).addTo(selectedRouteLayer);
+    }
+
+    const distText = livePos
+      ? (livePos.crossingDistanceKm <= 1.2
+          ? `Passing ${livePos.crossingStationName} (${livePos.crossingStationCode})`
+          : `${livePos.crossingDistanceKm} km from ${livePos.crossingStationName} (${livePos.crossingStationCode})`)
+      : `Origin ${stops[0].name} (${stops[0].code}) \u2192 ${stops[stops.length - 1].name} (${stops[stops.length - 1].code})`;
+
+    document.getElementById('infoPanel').innerHTML = `
+      <b style="color:var(--accent); font-size:14px;">${fallbackPos.trainNumber} &bull; ${fallbackPos.trainName}</b><br>
+      <span style="color:#e2e8f0;">${distText} &bull; ${fallbackPos.liveSource}</span>
+      <div class="ribbon-tools">
+        <select onchange="alarmStationCode = this.value">${commercialOptions.join('')}</select>
+        <button class="spot-btn" onclick="logCrossingSighting('${fallbackPos.trainNumber}')">Spotted Here</button>
+      </div>
+    `;
+  } catch (e) {
+    document.getElementById('infoPanel').innerHTML = `<b style="color:#f87171;">Error loading Train ${trainNo}</b><br><span style="color:var(--text-muted);">${e.message}</span>`;
+  }
+}
+
+map.on('moveend', () => { loadStationsInView(); loadLiveTrainsInView(); });
     loadStationsInView();
     loadLiveTrainsInView();
     setInterval(loadLiveTrainsInView, 10000);
