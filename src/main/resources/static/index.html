@@ -3,163 +3,272 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#18181b" />
+  <meta name="theme-color" content="#0b1120" />
   <link rel="manifest" href="/manifest.json" />
-  <title>The Railman &bull; Live Indian Railways Companion</title>
+  <title>The Railman &bull; Live Indian Railways 2026</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
-    body { background: #18181b; color: #fafaf9; overflow: hidden; }
-    #map { height: 100vh; width: 100vw; z-index: 1; }
+    :root {
+      --bg-glass: rgba(15, 23, 42, 0.88);
+      --bg-panel: rgba(30, 41, 59, 0.78);
+      --border-glass: rgba(148, 163, 184, 0.22);
+      --accent: #facc15;
+      --accent-glow: rgba(250, 204, 21, 0.45);
+      --accent-text: #0f172a;
+      --mint: #86efac;
+      --emerald: #34d399;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    body.theme-emerald {
+      --accent: #34d399;
+      --accent-glow: rgba(52, 211, 153, 0.45);
+      --accent-text: #064e3b;
+    }
 
-    /* Signature Warm Charcoal & Amber Livery Dock */
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+    body { background: #0b1120; color: var(--text-main); overflow: hidden; }
+    #map { height: 100vh; width: 100vw; z-index: 1; background: #0b1120; }
+
+    /* Left Command Dock */
     .railman-dock {
-      position: absolute; top: 16px; left: 16px; z-index: 1000; width: min(93vw, 410px);
-      background: rgba(24, 24, 27, 0.96); backdrop-filter: blur(14px);
-      border: 1px solid #3f3f46; border-radius: 18px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55); overflow: hidden;
+      position: absolute; top: 18px; left: 18px; z-index: 1000; width: min(92vw, 390px);
+      background: var(--bg-glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass); border-radius: 20px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.65); overflow: hidden;
     }
     .livery-header {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 16px; background: #27272a;
-      border-bottom: 3px solid #eab308;
+      padding: 13px 16px; background: rgba(15, 23, 42, 0.65);
+      border-bottom: 2px solid var(--accent);
     }
-    .brand-mark { display: flex; align-items: center; gap: 9px; }
+    .brand-mark { display: flex; align-items: center; gap: 10px; }
     .loco-emblem {
-      width: 28px; height: 28px; border-radius: 8px; background: #eab308; color: #18181b;
-      display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px;
+      width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--accent-text);
+      display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px;
+      box-shadow: 0 0 14px var(--accent-glow);
     }
-    .brand-name { font-weight: 800; font-size: 15px; letter-spacing: 0.4px; color: #fafaf9; }
-    .brand-sub { font-size: 10.5px; color: #a1a1aa; display: block; margin-top: -2px; }
+    .brand-name { font-weight: 800; font-size: 15px; letter-spacing: 0.6px; color: var(--text-main); }
+    .brand-sub { font-size: 10.5px; color: var(--text-muted); display: block; margin-top: -1px; }
     .clock-chip {
-      background: #18181b; border: 1px solid #3f3f46; color: #eab308;
-      font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border-glass); color: var(--accent);
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
     }
 
-    .mode-switch { display: flex; padding: 6px; gap: 6px; background: #18181b; }
+    .mode-switch { display: flex; padding: 8px 12px 0; gap: 6px; }
     .mode-tab {
-      flex: 1; padding: 7px; border: none; border-radius: 10px; background: transparent;
-      color: #a1a1aa; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.2s;
+      flex: 1; padding: 8px; border: 1px solid transparent; border-radius: 10px; background: transparent;
+      color: var(--text-muted); font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.2s;
     }
-    .mode-tab.active { background: #27272a; color: #eab308; box-shadow: inset 0 0 0 1px #3f3f46; }
+    .mode-tab.active {
+      background: var(--bg-panel); color: var(--accent); border-color: var(--border-glass);
+    }
 
     .dock-body { padding: 12px 14px 14px; }
     .field {
-      width: 100%; background: #27272a; border: 1px solid #3f3f46; color: #fafaf9;
-      padding: 9px 12px; border-radius: 10px; outline: none; font-size: 13px; transition: 0.15s;
+      width: 100%; background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border-glass);
+      color: var(--text-main); padding: 10px 12px; border-radius: 11px; outline: none; font-size: 13px;
     }
-    .field:focus { border-color: #eab308; }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
     .station-pair { display: flex; flex-direction: column; gap: 8px; position: relative; }
     .flip-btn {
       position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-      background: #eab308; color: #18181b; border: 2px solid #18181b;
+      background: var(--accent); color: var(--accent-text); border: 2px solid #0f172a;
       width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-weight: 900; font-size: 13px;
     }
-    .date-strip { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
-    .date-strip span { font-size: 11.5px; color: #a1a1aa; font-weight: 600; white-space: nowrap; }
 
     .btn-row { display: flex; gap: 8px; margin-top: 10px; }
     .btn-gold {
-      flex: 1; background: #eab308; color: #18181b; border: none; padding: 9px 12px;
-      border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 800;
+      flex: 1; background: var(--accent); color: var(--accent-text); border: none; padding: 10px 12px;
+      border-radius: 11px; cursor: pointer; font-size: 13px; font-weight: 800;
+      box-shadow: 0 4px 16px var(--accent-glow); transition: 0.15s;
     }
-    .btn-gold:hover { background: #facc15; }
+    .btn-gold:hover { filter: brightness(1.06); }
     .btn-gps {
-      background: #27272a; color: #e4e4e7; border: 1px solid #52525b; padding: 9px 11px;
-      border-radius: 10px; cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap;
+      background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border-glass);
+      padding: 10px 11px; border-radius: 11px; cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap;
     }
-    .btn-gps.live { background: #059669; color: #fff; border-color: #10b981; }
+    .btn-gps.live { background: #059669; color: #fff; border-color: #34d399; }
 
-    .drawer-list { max-height: 235px; overflow-y: auto; border-top: 1px solid #27272a; background: #18181b; display: none; }
+    .sub-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-mint {
+      flex: 1; background: var(--mint); color: #064e3b; border: none; padding: 8px 10px;
+      border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .btn-sighting {
+      flex: 1; background: rgba(30, 41, 59, 0.85); color: var(--text-main);
+      border: 1px solid var(--border-glass); padding: 8px 10px;
+      border-radius: 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .btn-sighting:hover { border-color: var(--accent); color: var(--accent); }
+
+    .drawer-list { max-height: 230px; overflow-y: auto; border-top: 1px solid var(--border-glass); background: rgba(15, 23, 42, 0.95); display: none; }
     .train-card-row {
-      padding: 10px 14px; border-bottom: 1px solid #27272a; cursor: pointer;
+      padding: 10px 14px; border-bottom: 1px solid var(--border-glass); cursor: pointer;
       display: flex; justify-content: space-between; align-items: center;
     }
-    .train-card-row:hover { background: #27272a; }
-    .t-title { font-size: 13px; font-weight: 700; color: #fafaf9; }
-    .t-meta { font-size: 11.5px; color: #a1a1aa; margin-top: 2px; }
+    .train-card-row:hover { background: rgba(30, 41, 59, 0.85); }
+    .t-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
+    .t-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
     .running-pill {
       background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);
       font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
     }
 
-    /* Unique Cab-View Train Marker (Livery Badge instead of generic red circle) */
+    /* Center Train Hero Spotlight Card (With Train Photo) */
+    .train-hero-card {
+      position: absolute; top: 18px; left: 425px; z-index: 1000; width: min(90vw, 315px);
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-glass); border-radius: 22px;
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.72); overflow: hidden;
+      display: none; animation: popIn 0.22s ease-out;
+    }
+    @keyframes popIn { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .hero-media { position: relative; height: 168px; width: 100%; background: #1e293b; overflow: hidden; }
+    .hero-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hero-media::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(to bottom, rgba(15,23,42,0.2) 0%, rgba(15,23,42,0.15) 55%, rgba(15,23,42,0.96) 100%);
+    }
+    .hero-pill {
+      position: absolute; top: 12px; left: 12px; z-index: 2;
+      background: rgba(15, 23, 42, 0.88); border: 1px solid var(--accent);
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    .hero-pill span.num { color: var(--accent); }
+    .hero-close {
+      position: absolute; top: 11px; right: 11px; z-index: 2;
+      width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-glass);
+      background: rgba(15, 23, 42, 0.85); color: #cbd5e1; cursor: pointer; font-weight: 800; font-size: 13px;
+    }
+    .hero-body { padding: 6px 16px 15px; }
+    .hero-od {
+      font-size: 17px; font-weight: 900; letter-spacing: 0.4px; color: #ffffff;
+      margin-bottom: 10px; text-transform: uppercase;
+    }
+    .hero-grid { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .hero-row { display: flex; justify-content: space-between; align-items: center; }
+    .hero-label { color: var(--text-muted); }
+    .hero-val { color: var(--text-main); font-weight: 700; text-align: right; }
+    .hero-val.late { color: var(--accent); }
+    .hero-val.ontime { color: var(--emerald); }
+    .hero-footer {
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-glass);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .live-toggle-label { font-size: 11.5px; font-weight: 800; letter-spacing: 0.5px; color: #e2e8f0; }
+    .switch-pill {
+      width: 42px; height: 22px; background: var(--accent); border-radius: 999px;
+      position: relative; cursor: pointer; box-shadow: 0 0 12px var(--accent-glow);
+    }
+    .switch-pill::after {
+      content: ""; position: absolute; top: 3px; right: 3px; width: 16px; height: 16px;
+      background: #ffffff; border-radius: 50%; transition: 0.2s;
+    }
+
+    /* Top-Right 2026 Timetable Stacked Badge & Tool Rail */
+    .badge-2026-stack {
+      position: absolute; top: 18px; right: 74px; z-index: 1000;
+      background: var(--mint); color: #064e3b; padding: 10px 14px; border-radius: 14px;
+      text-align: center; font-weight: 900; box-shadow: -5px 5px 0 var(--accent), 0 14px 30px rgba(0,0,0,0.5);
+      border: 1px solid rgba(255,255,255,0.4); pointer-events: none;
+    }
+    .badge-2026-stack .yr { font-size: 20px; line-height: 1; letter-spacing: -0.5px; }
+    .badge-2026-stack .sub { font-size: 8.5px; letter-spacing: 0.5px; margin-top: 3px; line-height: 1.15; }
+
+    .right-rail {
+      position: absolute; top: 18px; right: 18px; z-index: 1000;
+      background: var(--bg-glass); backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass); border-radius: 16px;
+      padding: 8px 6px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.55);
+    }
+    .rail-btn {
+      width: 34px; height: 34px; border-radius: 10px; border: 1px solid transparent;
+      background: transparent; color: #cbd5e1; cursor: pointer; font-size: 15px;
+      display: flex; align-items: center; justify-content: center; transition: 0.15s;
+    }
+    .rail-btn.active, .rail-btn:hover {
+      background: var(--accent); color: var(--accent-text); font-weight: 800;
+    }
+
+    /* Map Markers & Train Plates */
     .cab-pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
     .cab-plate {
-      background: #18181b; color: #fafaf9; border: 1.5px solid #eab308;
-      font-weight: 700; font-size: 11px; padding: 3px 9px; border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.5); white-space: nowrap;
+      background: rgba(15, 23, 42, 0.94); color: #f8fafc; border: 1.5px solid rgba(148, 163, 184, 0.45);
+      font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 9px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.65); white-space: nowrap;
     }
+    .cab-plate.active-train { border-color: var(--accent); box-shadow: 0 0 16px var(--accent-glow); }
     .cab-plate.verified { background: #064e3b; border-color: #34d399; color: #ecfdf5; }
-    .cab-pointer {
-      width: 10px; height: 10px; background: #eab308; border: 2px solid #18181b;
-      transform: rotate(45deg); margin-top: -5px;
+    .loco-orb {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f172a;
+      border: 2.5px solid #0f172a; box-shadow: 0 0 18px var(--accent);
+      display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900;
+      margin-top: 3px;
     }
-    .cab-plate.verified + .cab-pointer { background: #34d399; }
 
-    .st-node { width: 9px; height: 9px; background: #fafaf9; border: 2px solid #18181b; box-shadow: 0 0 0 2px #eab308; border-radius: 50%; }
-    .st-tag { background: rgba(24,24,27,0.9); color: #e4e4e7; border: 1px solid #3f3f46; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; white-space: nowrap; transform: translate(10px, -13px); pointer-events: none; }
+    .st-node { width: 8px; height: 8px; background: #ffffff; border: 2px solid #0f172a; box-shadow: 0 0 8px var(--accent); border-radius: 50%; }
+    .st-tag { background: rgba(15,23,42,0.92); color: #e2e8f0; border: 1px solid var(--border-glass); padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 700; white-space: nowrap; transform: translate(10px, -13px); pointer-events: none; }
 
-    /* Bottom Telemetry Ribbon */
+    /* Bottom Telemetry Ribbon & Status Pill */
     .journey-ribbon {
-      position: absolute; bottom: 16px; left: 16px; z-index: 1000; width: min(93vw, 410px);
-      background: rgba(24, 24, 27, 0.96); border: 1px solid #3f3f46; border-left: 4px solid #eab308;
-      padding: 12px 15px; border-radius: 14px; font-size: 12.5px; line-height: 1.55;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+      position: absolute; bottom: 18px; left: 18px; z-index: 1000; width: min(92vw, 390px);
+      background: var(--bg-glass); backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass); border-left: 4px solid var(--accent);
+      padding: 12px 15px; border-radius: 16px; font-size: 12.5px; line-height: 1.55;
+      box-shadow: 0 14px 34px rgba(0,0,0,0.6);
     }
-    .ribbon-tools { margin-top: 8px; padding-top: 8px; border-top: 1px solid #27272a; display: flex; gap: 6px; }
+    .ribbon-tools { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-glass); display: flex; gap: 6px; }
     .ribbon-tools select {
-      flex: 1; background: #27272a; color: #fafaf9; border: 1px solid #3f3f46;
+      flex: 1; background: rgba(15, 23, 42, 0.9); color: var(--text-main); border: 1px solid var(--border-glass);
       padding: 6px 8px; border-radius: 8px; font-size: 11.5px;
     }
     .spot-btn {
-      background: #27272a; color: #eab308; border: 1px solid #eab308; padding: 6px 9px;
+      background: rgba(30, 41, 59, 0.9); color: var(--accent); border: 1px solid var(--accent); padding: 6px 10px;
       border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
 
-    /* Warm Cream Paper Popup */
-    .leaflet-popup-content-wrapper { background: #fafaf9; color: #18181b; border-radius: 14px; padding: 0; overflow: hidden; }
-    .leaflet-popup-content { margin: 0; }
-    .card-pop { min-width: 280px; font-size: 12.5px; line-height: 1.5; }
-    .card-pop-top { background: #18181b; color: #fafaf9; padding: 10px 13px; border-bottom: 2px solid #eab308; }
-    .card-pop-no { font-size: 11px; font-weight: 800; color: #eab308; letter-spacing: 0.5px; }
-    .card-pop-title { font-size: 14.5px; font-weight: 800; margin-top: 1px; }
-    .card-pop-od { font-size: 11px; color: #a1a1aa; margin-top: 2px; }
-    .card-pop-body { padding: 10px 13px; }
-    .status-line {
-      background: #fef9c3; border: 1px solid #fde047; color: #713f12;
-      padding: 6px 9px; border-radius: 8px; font-weight: 600; margin-bottom: 7px;
+    .sync-status-pill {
+      position: absolute; bottom: 18px; right: 64px; z-index: 1000;
+      background: var(--bg-glass); backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass); border-radius: 999px;
+      padding: 6px 13px; font-size: 11px; font-weight: 700; color: #cbd5e1;
+      display: flex; align-items: center; gap: 7px; box-shadow: 0 10px 24px rgba(0,0,0,0.5);
     }
-    .status-line.live { background: #d1fae5; border-color: #6ee7b7; color: #064e3b; }
-    .pop-spot-btn {
-      width: 100%; margin-top: 8px; background: #18181b; color: #eab308; border: none;
-      padding: 7px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-    }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; }
 
-    /* Welcome Sheet */
-    .sheet-mask { position: fixed; inset: 0; background: rgba(9,9,11,0.82); backdrop-filter: blur(6px); z-index: 2000; display: flex; align-items: center; justify-content: center; }
-    .sheet-card { background: #18181b; border: 1px solid #3f3f46; border-top: 4px solid #eab308; border-radius: 18px; padding: 22px; width: min(92vw, 400px); text-align: center; }
-    .sheet-card h2 { font-size: 18px; color: #fafaf9; margin-bottom: 6px; }
-    .sheet-card p { font-size: 12.5px; color: #a1a1aa; margin-bottom: 14px; line-height: 1.5; }
-    .sheet-card input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #3f3f46; background: #27272a; color: #fff; font-size: 13.5px; margin-bottom: 12px; }
+    /* Welcome Modal */
+    .sheet-mask { position: fixed; inset: 0; background: rgba(9,13,24,0.84); backdrop-filter: blur(8px); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+    .sheet-card { background: #0f172a; border: 1px solid var(--border-glass); border-top: 4px solid var(--accent); border-radius: 20px; padding: 24px; width: min(92vw, 400px); text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.75); }
+    .sheet-card h2 { font-size: 18px; color: #f8fafc; margin-bottom: 6px; }
+    .sheet-card p { font-size: 12.5px; color: #94a3b8; margin-bottom: 14px; line-height: 1.5; }
+    .sheet-card input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-glass); background: #1e293b; color: #fff; font-size: 13.5px; margin-bottom: 12px; }
     .sheet-btns { display: flex; gap: 8px; }
     .sheet-btns button { flex: 1; padding: 10px; border-radius: 10px; border: none; font-weight: 800; cursor: pointer; font-size: 12.5px; }
+
+    @media (max-width: 820px) {
+      .train-hero-card { left: 18px; top: auto; bottom: 118px; width: min(92vw, 390px); }
+      .badge-2026-stack { display: none; }
+    }
   </style>
 </head>
 <body>
 
   <div class="sheet-mask" id="modeModal">
     <div class="sheet-card">
-      <h2>The Railman Companion</h2>
-      <p>On board right now? Share your live coach GPS to unlock station arrival alerts and help fellow travellers.</p>
-      <input type="text" id="modalTrainInput" placeholder="Enter Train No (e.g. 11020, 18045, 12842)..." />
+      <h2>The Railman 2026 Companion</h2>
+      <p>On board right now? Share your live coach GPS to unlock station arrival alerts and help fellow railfans track live movements.</p>
+      <input type="text" id="modalTrainInput" placeholder="Enter Train No (e.g. 12821, 20835, 18045)..." />
       <div class="sheet-btns">
-        <button style="background:#eab308; color:#18181b;" onclick="startAsOnboard()">I'm On Board</button>
-        <button style="background:#27272a; color:#e4e4e7; border:1px solid #3f3f46;" onclick="startAsHomeViewer()">Explore Map</button>
+        <button style="background:var(--accent); color:var(--accent-text);" onclick="startAsOnboard()">I'm On Board</button>
+        <button style="background:#1e293b; color:#e2e8f0; border:1px solid var(--border-glass);" onclick="startAsHomeViewer()">Explore Map</button>
       </div>
     </div>
   </div>
 
+  <!-- Top-Left Command Dock -->
   <div class="railman-dock">
     <div class="livery-header">
       <div class="brand-mark">
@@ -173,18 +282,17 @@
     </div>
 
     <div class="mode-switch">
-      <button class="mode-tab active" id="tabRoute" onclick="switchTab('route')">Station to Station</button>
-      <button class="mode-tab" id="tabTrain" onclick="switchTab('train')">Train Number</button>
+      <button class="mode-tab" id="tabRoute" onclick="switchTab('route')">Station to Station</button>
+      <button class="mode-tab active" id="tabTrain" onclick="switchTab('train')">Train Number</button>
     </div>
 
     <div class="dock-body">
-      <div id="routeSearchPanel">
+      <div id="routeSearchPanel" style="display:none;">
         <div class="station-pair">
           <input type="text" id="fromStationInput" class="field" list="stationSuggestions" placeholder="From (e.g. BAM, Brahmapur, BBS)..." oninput="fetchStationSuggestions(this.value)" />
           <button class="flip-btn" title="Swap" onclick="swapStations()">&#8645;</button>
           <input type="text" id="toStationInput" class="field" list="stationSuggestions" placeholder="To (e.g. BBS, Bhubaneswar, HWH)..." oninput="fetchStationSuggestions(this.value)" />
         </div>
-
         <datalist id="stationSuggestions"></datalist>
         <div class="btn-row">
           <button class="btn-gold" onclick="searchTrainsBetweenStations()">Find Trains</button>
@@ -192,22 +300,81 @@
         </div>
       </div>
 
-      <div id="trainSearchPanel" style="display:none;">
-        <input type="text" id="trainInput" class="field" placeholder="Enter Train No (e.g. 11020, 18045, 12842)..." />
+      <div id="trainSearchPanel">
+        <input type="text" id="trainInput" class="field" value="12821" placeholder="Enter Train No (e.g. 12821, 20835, 18045)..." />
         <div class="btn-row">
           <button class="btn-gold" onclick="trackSingleTrain()">Locate Train</button>
           <button class="btn-gps" id="onboardToggleBtn2" onclick="toggleOnboardGps()">On-Board GPS: Off</button>
         </div>
       </div>
+
+      <div class="sub-actions">
+        <button class="btn-mint" onclick="toggleAccentTheme()">Premium colors palette!</button>
+        <button class="btn-sighting" onclick="triggerQuickSighting()">Report Sighting</button>
+      </div>
     </div>
     <div class="drawer-list" id="resultsList"></div>
   </div>
 
+  <!-- Center Train Photo Hero Card -->
+  <div class="train-hero-card" id="trainHeroCard">
+    <div class="hero-media">
+      <img id="heroTrainImg" src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Vande_Bharat_Express_train.jpg/800px-Vande_Bharat_Express_train.jpg" alt="Indian Railways Train" />
+      <div class="hero-pill">
+        <span class="num" id="heroTrainNo">12821</span>
+        <span>&bull;</span>
+        <span id="heroTrainName">Dhauli Express</span>
+      </div>
+      <button class="hero-close" title="Close Card" onclick="document.getElementById('trainHeroCard').style.display='none'">&times;</button>
+    </div>
+    <div class="hero-body">
+      <div class="hero-od" id="heroOdTitle">SHALIMAR &rarr; PURI</div>
+      <div class="hero-grid">
+        <div class="hero-row">
+          <span class="hero-label">Selected Route</span>
+          <span class="hero-val late" id="heroDelayStatus">Live Telemetry Active</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-label">Current Section</span>
+          <span class="hero-val" id="heroSectionVal">Bhubaneswar (BBS)</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-label">Next Stop</span>
+          <span class="hero-val" id="heroNextStopVal">--</span>
+        </div>
+      </div>
+      <div class="hero-footer">
+        <span class="live-toggle-label">LIVE POSITION</span>
+        <div class="switch-pill" title="Center Map on Live Train" onclick="recenterActiveTrain()"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right 2026 Badge & Quick Rail -->
+  <div class="badge-2026-stack">
+    <div class="yr">2026</div>
+    <div class="sub">TIMETABLE<br>READY</div>
+  </div>
+
+  <div class="right-rail">
+    <button class="rail-btn active" title="Live Radar View" onclick="map.setView([20.27, 85.84], 7)">&#9638;</button>
+    <button class="rail-btn" title="Locate Active Train" onclick="recenterActiveTrain()">&#128205;</button>
+    <button class="rail-btn" title="Search Train Number" onclick="switchTab('train')">&#128646;</button>
+    <button class="rail-btn" title="Switch Theme Palette" onclick="toggleAccentTheme()">&#9881;</button>
+  </div>
+
   <div id="map"></div>
 
+  <!-- Bottom-Left Ribbon -->
   <div class="journey-ribbon" id="infoPanel">
-    <b style="color:#eab308;">Ready on Track</b><br>
-    <span style="color:#a1a1aa;">Tap any train plate on the map or search your route above.</span>
+    <b style="color:var(--accent);">Ready on Track</b><br>
+    <span style="color:var(--text-muted);">Tap any train plate on the map or search your route above.</span>
+  </div>
+
+  <!-- Bottom-Right Sync Status Pill -->
+  <div class="sync-status-pill">
+    <span class="sync-dot"></span>
+    <span>GPS Synced &bull; 2026 active schedule</span>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -217,13 +384,38 @@
     let onboardWatchId = null;
     let wakeLock = null;
     let alarmStationCode = "";
+    let activeTrainCoords = null;
 
-    
+    // Curated Indian Railways Rolling Stock Photos by Service Class
+    const TRAIN_PHOTOS = {
+      vandeBharat: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Vande_Bharat_Express_train.jpg/800px-Vande_Bharat_Express_train.jpg",
+      wap7Express: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/WAP-7_locomotive_of_Indian_Railways.jpg/800px-WAP-7_locomotive_of_Indian_Railways.jpg",
+      wap4Mail: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/WAP-4_locomotive_Indian_Railways.jpg/800px-WAP-4_locomotive_Indian_Railways.jpg",
+      passenger: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Indian_Railways_MEMU_train.jpg/800px-Indian_Railways_MEMU_train.jpg"
+    };
+
+    function pickTrainPhoto(trainNo, trainName) {
+      const upper = (trainName || "").toUpperCase();
+      if (upper.includes("VANDE BHARAT") || trainNo.startsWith("208") || trainNo.startsWith("2289") || trainNo.startsWith("275")) {
+        return TRAIN_PHOTOS.vandeBharat;
+      }
+      if (upper.includes("PASSENGER") || upper.includes("MEMU") || upper.includes("DEMU") || trainNo.startsWith("5") || trainNo.startsWith("6")) {
+        return TRAIN_PHOTOS.passenger;
+      }
+      if (upper.includes("SHATABDI") || upper.includes("RAJDHANI") || upper.includes("DURONTO") || upper.includes("AMRIT BHARAT") || upper.includes("SUPERFAST") || trainNo.startsWith("12") || trainNo.startsWith("22")) {
+        return TRAIN_PHOTOS.wap7Express;
+      }
+      return TRAIN_PHOTOS.wap4Mail;
+    }
 
     const map = L.map('map', { zoomControl: false }).setView([20.27, 85.84], 7);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18
+
+    // Dark Radar CartoDB Base Layer
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 18
     }).addTo(map);
 
     const viewportStationLayer = L.layerGroup().addTo(map);
@@ -234,6 +426,24 @@
       const now = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' });
       document.getElementById('istClockBadge').innerText = `${now} IST`;
     }, 1000);
+
+    function toggleAccentTheme() {
+      document.body.classList.toggle('theme-emerald');
+    }
+
+    function recenterActiveTrain() {
+      if (activeTrainCoords) {
+        map.flyTo(activeTrainCoords, 9, { duration: 0.8 });
+      } else {
+        trackSingleTrain();
+      }
+    }
+
+    function triggerQuickSighting() {
+      const tNo = document.getElementById('trainInput').value.trim();
+      if (!tNo) { alert("Enter or select a train number first to log a sighting."); return; }
+      logCrossingSighting(tNo);
+    }
 
     function switchTab(mode) {
       document.getElementById('tabRoute').classList.toggle('active', mode === 'route');
@@ -267,7 +477,7 @@
       const labels = ['M','T','W','T','F','S','S'];
       return days.map((d, i) => {
         const active = (runDaysStr || '').includes(d);
-        return `<span style="display:inline-block; width:14px; text-align:center; font-size:9.5px; font-weight:800; border-radius:3px; margin-right:2px; background:${active ? '#eab308' : '#27272a'}; color:${active ? '#18181b' : '#52525b'};">${labels[i]}</span>`;
+        return `<span style="display:inline-block; width:14px; text-align:center; font-size:9.5px; font-weight:800; border-radius:3px; margin-right:2px; background:${active ? 'var(--accent)' : '#1e293b'}; color:${active ? 'var(--accent-text)' : '#64748b'};">${labels[i]}</span>`;
       }).join('');
     }
 
@@ -279,7 +489,7 @@
 
       const listEl = document.getElementById('resultsList');
       listEl.style.display = 'block';
-      listEl.innerHTML = `<div style="padding:12px; color:#a1a1aa; font-size:12px;">Checking today's trains (${todayLabel})...</div>`;
+      listEl.innerHTML = `<div style="padding:12px; color:#94a3b8; font-size:12px;">Checking today's trains (${todayLabel})...</div>`;
 
       try {
         const res = await fetch(`${API_BASE}/trains/between?from=${encodeURIComponent(fromVal)}&to=${encodeURIComponent(toVal)}`);
@@ -288,7 +498,7 @@
           listEl.innerHTML = `<div style="padding:12px; color:#f87171; font-size:12px;">No direct trains running today (${todayLabel}).</div>`;
           return;
         }
-        listEl.innerHTML = `<div style="padding:6px 14px; background:#27272a; color:#eab308; font-size:11px; font-weight:700;">${trains.length} Trains Running Today (${todayLabel})</div>` +
+        listEl.innerHTML = `<div style="padding:6px 14px; background:#1e293b; color:var(--accent); font-size:11px; font-weight:700;">${trains.length} Trains Running Today (${todayLabel})</div>` +
         trains.map(t => `
           <div class="train-card-row" onclick="selectTrainFromList('${t.trainNumber}')">
             <div>
@@ -363,7 +573,6 @@
       }, () => { alert("Please allow location permission."); toggleOnboardGps(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
     }
 
-    // Spot another train crossing your train right now!
     function logCrossingSighting(targetTrainNo) {
       if (!navigator.geolocation) { alert("Location unavailable."); return; }
       navigator.geolocation.getCurrentPosition(async (pos) => {
@@ -379,38 +588,28 @@
       }, () => alert("Allow location access to log a crossing sighting."), { enableHighAccuracy: true });
     }
 
-    function buildNaturalTelemetryHtml(t, routeStops) {
-      const isVerified = t.onboardCount && t.onboardCount > 0;
-      const crossName = t.crossingStationName || t.nearestStationName;
-      const crossCode = t.crossingStationCode || t.nearestStationCode;
-      const dist = (t.crossingDistanceKm !== undefined) ? t.crossingDistanceKm : t.distanceKm;
+    function updateHeroCard(livePos, stops) {
+      const card = document.getElementById('trainHeroCard');
+      card.style.display = 'block';
+      document.getElementById('heroTrainNo').innerText = livePos.trainNumber;
+      document.getElementById('heroTrainName').innerText = livePos.trainName || 'Express Service';
 
-      const movementPhrase = dist <= 1.2
-        ? `Passing through <b>${crossName} (${crossCode})</b> right now`
-        : `${dist} km from <b>${crossName} (${crossCode})</b>`;
+      const imgEl = document.getElementById('heroTrainImg');
+      imgEl.onerror = () => { imgEl.src = TRAIN_PHOTOS.wap7Express; };
+      imgEl.src = pickTrainPhoto(livePos.trainNumber, livePos.trainName);
 
-      const speedPhrase = (isVerified && t.speedKmph > 5) ? `Cruising at <b>${t.speedKmph} km/h</b> &bull; ` : "";
-      const originDest = (routeStops && routeStops.length >= 2)
-        ? `<div class="card-pop-od">${routeStops[0].name} (${routeStops[0].code}) &rarr; ${routeStops[routeStops.length - 1].name} (${routeStops[routeStops.length - 1].code})</div>`
-        : "";
+      if (stops && stops.length >= 2) {
+        document.getElementById('heroOdTitle').innerText = `${stops[0].name} \u2192 ${stops[stops.length - 1].name}`;
+      } else {
+        document.getElementById('heroOdTitle').innerText = `${livePos.sectionFromName} \u2192 ${livePos.sectionToName}`;
+      }
 
-      return `
-        <div class="card-pop">
-          <div class="card-pop-top">
-            <div class="card-pop-no">TRAIN ${t.trainNumber}</div>
-            <div class="card-pop-title">${t.trainName || 'Express Service'}</div>
-            ${originDest}
-          </div>
-          <div class="card-pop-body">
-            <div class="status-line ${isVerified ? 'live' : ''}">
-              ${speedPhrase}${movementPhrase}
-            </div>
-            <div><b>Active Section:</b> ${t.sectionFromName} (${t.sectionFromCode}) &rarr; ${t.sectionToName} (${t.sectionToCode})</div>
-            <div style="color:#52525b; font-size:11.5px; margin-top:3px;">${t.liveSource} &bull; Next arrival ${t.nextArrival}</div>
-            <button class="pop-spot-btn" onclick="logCrossingSighting('${t.trainNumber}')">Spotted Crossing Here (Sync GPS)</button>
-          </div>
-        </div>
-      `;
+      const delayEl = document.getElementById('heroDelayStatus');
+      delayEl.innerText = livePos.liveSource || 'Running On Schedule';
+      delayEl.className = (livePos.liveSource || '').toLowerCase().includes('late') ? 'hero-val late' : 'hero-val ontime';
+
+      document.getElementById('heroSectionVal').innerText = `${livePos.crossingStationName || livePos.sectionFromName} (${livePos.crossingStationCode || livePos.sectionFromCode})`;
+      document.getElementById('heroNextStopVal').innerText = `${livePos.sectionToName} (${livePos.sectionToCode}) \u2022 ${livePos.nextArrival || '--'}`;
     }
 
     async function loadStationsInView() {
@@ -421,7 +620,7 @@
         const stations = await res.json();
         viewportStationLayer.clearLayers();
         stations.forEach(st => {
-          const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [9, 9], iconAnchor: [4, 4] });
+          const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [8, 8], iconAnchor: [4, 4] });
           L.marker([st.latitude, st.longitude], { icon }).addTo(viewportStationLayer).bindPopup(`<b>${st.name} (${st.code})</b>`);
         });
       } catch (e) {}
@@ -438,11 +637,10 @@
           const shortName = (t.trainName || '').split(' ').slice(0, 2).join(' ');
           const icon = L.divIcon({
             className: '',
-            html: `<div class="cab-pin"><div class="cab-plate ${isVerified ? 'verified' : ''}">${t.trainNumber} &bull; ${shortName}</div><div class="cab-pointer"></div></div>`,
-            iconSize: [120, 34], iconAnchor: [60, 30]
+            html: `<div class="cab-pin"><div class="cab-plate ${isVerified ? 'verified' : ''}">${t.trainNumber} &bull; ${shortName}</div><div class="loco-orb">&#128646;</div></div>`,
+            iconSize: [140, 48], iconAnchor: [70, 38]
           });
           const marker = L.marker([t.lat, t.lng], { icon }).addTo(liveTrainsLayer);
-          marker.bindPopup(buildNaturalTelemetryHtml(t, null));
           marker.on('click', () => trackSingleTrain(t.trainNumber, false));
         });
       } catch (err) {}
@@ -459,19 +657,26 @@
         if (!stops || stops.length === 0) return;
 
         selectedRouteLayer.clearLayers();
-        const poly = L.polyline(stops.map(s => [s.lat, s.lng]), { color: '#eab308', weight: 4.5, opacity: 0.92 }).addTo(selectedRouteLayer);
-        if (shouldFly) map.fitBounds(poly.getBounds(), { padding: [55, 55] });
+        const latLngs = stops.map(s => [s.lat, s.lng]);
+
+        // Dual-layer Glowing Corridor Polyline (Emerald outer aura + Bright Gold core)
+        L.polyline(latLngs, { color: '#34d399', weight: 10, opacity: 0.25 }).addTo(selectedRouteLayer);
+        const poly = L.polyline(latLngs, { color: '#facc15', weight: 4, opacity: 0.95 }).addTo(selectedRouteLayer);
+        if (shouldFly) map.fitBounds(poly.getBounds(), { padding: [65, 65] });
 
         const commercialOptions = ['<option value="">Set Station Wake-Up Alert...</option>'];
         stops.forEach((st, idx) => {
           const isComm = idx === 0 || idx === stops.length - 1 || (st.arrival && st.departure && st.arrival !== st.departure && st.arrival !== 'None');
           if (!isComm) return;
           commercialOptions.push(`<option value="${st.code}" ${alarmStationCode === st.code ? 'selected' : ''}>Alert at ${st.name} (${st.code})</option>`);
-          const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [9, 9], iconAnchor: [4, 4] });
+          const icon = L.divIcon({ className: '', html: `<div class="st-node"></div><div class="st-tag">${st.code}</div>`, iconSize: [8, 8], iconAnchor: [4, 4] });
           L.marker([st.lat, st.lng], { icon }).addTo(selectedRouteLayer).bindPopup(`<b>${st.name} (${st.code})</b><br>Arr: ${st.arrival} | Dep: ${st.departure}`);
         });
 
         if (livePos) {
+          activeTrainCoords = [livePos.lat, livePos.lng];
+          updateHeroCard(livePos, stops);
+
           if (alarmStationCode && livePos.crossingStationCode === alarmStationCode && livePos.crossingDistanceKm <= 3.0) {
             alert(`Approaching ${livePos.crossingStationName}!`);
             alarmStationCode = "";
@@ -479,19 +684,18 @@
           const isVerified = livePos.onboardCount && livePos.onboardCount > 0;
           const activeIcon = L.divIcon({
             className: '',
-            html: `<div class="cab-pin"><div class="cab-plate ${isVerified ? 'verified' : ''}">${livePos.trainNumber} &bull; ${livePos.trainName}</div><div class="cab-pointer"></div></div>`,
-            iconSize: [145, 34], iconAnchor: [72, 30]
+            html: `<div class="cab-pin"><div class="cab-plate active-train ${isVerified ? 'verified' : ''}">${livePos.trainNumber} &bull; ${livePos.trainName}</div><div class="loco-orb">&#128646;</div></div>`,
+            iconSize: [160, 48], iconAnchor: [80, 38]
           });
-          const m = L.marker([livePos.lat, livePos.lng], { icon: activeIcon }).addTo(selectedRouteLayer);
-          m.bindPopup(buildNaturalTelemetryHtml(livePos, stops)).openPopup();
+          L.marker([livePos.lat, livePos.lng], { icon: activeIcon }).addTo(selectedRouteLayer);
 
           const distText = livePos.crossingDistanceKm <= 1.2
             ? `Passing ${livePos.crossingStationName} (${livePos.crossingStationCode})`
             : `${livePos.crossingDistanceKm} km from ${livePos.crossingStationName} (${livePos.crossingStationCode})`;
 
           document.getElementById('infoPanel').innerHTML = `
-            <b style="color:#eab308; font-size:14px;">${livePos.trainNumber} &bull; ${livePos.trainName}</b><br>
-            <span style="color:#d4d4d8;">${distText} &bull; ${livePos.liveSource}</span>
+            <b style="color:var(--accent); font-size:14px;">${livePos.trainNumber} &bull; ${livePos.trainName}</b><br>
+            <span style="color:#e2e8f0;">${distText} &bull; ${livePos.liveSource}</span>
             <div class="ribbon-tools">
               <select onchange="alarmStationCode = this.value">${commercialOptions.join('')}</select>
               <button class="spot-btn" onclick="logCrossingSighting('${livePos.trainNumber}')">Spotted Here</button>
