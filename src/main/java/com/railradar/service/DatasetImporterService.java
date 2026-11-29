@@ -19,8 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 @Service
 public class DatasetImporterService {
@@ -39,6 +38,8 @@ public class DatasetImporterService {
         this.scheduleRepo = scheduleRepo;
         this.txManager = txManager;
     }
+
+    private record RawStop(long id, String trainNo, String trainName, String stationCode, String arrival, String departure, int day) {}
 
     @Async
     @EventListener(ApplicationReadyEvent.class)
@@ -65,14 +66,13 @@ public class DatasetImporterService {
                             if (code.isEmpty() || name.isEmpty()) continue;
 
                             double lng = 0.0, lat = 0.0;
-                            if (geom != null && geom.has("coordinates") && geom.get("coordinates").isArray()) {
+                            if (geom != null && !geom.isNull() && geom.has("coordinates") && geom.get("coordinates").isArray()) {
                                 lng = geom.get("coordinates").get(0).asDouble(0.0);
                                 lat = geom.get("coordinates").get(1).asDouble(0.0);
                             } else {
                                 lat = props.path("latitude").asDouble(props.path("lat").asDouble(0.0));
                                 lng = props.path("longitude").asDouble(props.path("lng").asDouble(0.0));
                             }
-                            if (lat == 0.0 && lng == 0.0) continue;
 
                             Station s = new Station();
                             s.setCode(code);
@@ -102,20 +102,13 @@ public class DatasetImporterService {
                 if (scheduleRepo.count() == 0) {
                     File schedFile = new File("data/schedules.json");
                     if (schedFile.exists()) {
+                        Map<String, List<RawStop>> byTrain = new HashMap<>();
                         JsonFactory factory = new JsonFactory();
                         try (JsonParser parser = factory.createParser(schedFile)) {
                             if (parser.nextToken() == JsonToken.START_ARRAY) {
-                                List<TrainSchedule> batch = new ArrayList<>(500);
-                                int seq = 1;
-                                String lastTrain = "";
-                                int totalStops = 0;
-
                                 while (parser.nextToken() == JsonToken.START_OBJECT) {
-                                    String trainNo = "";
-                                    String trainName = "";
-                                    String stationCode = "";
-                                    String arrival = "";
-                                    String departure = "";
+                                    long id = 0;
+                                    String trainNo = "", trainName = "", stationCode = "", arrival = "", departure = "";
                                     int day = 1;
 
                                     while (parser.nextToken() != JsonToken.END_OBJECT) {
@@ -123,6 +116,7 @@ public class DatasetImporterService {
                                         parser.nextToken();
                                         if (field == null) continue;
                                         switch (field) {
+                                            case "id" -> id = parser.getValueAsLong(0);
                                             case "train_number" -> trainNo = parser.getValueAsString("");
                                             case "train_name" -> trainName = parser.getValueAsString("");
                                             case "station_code" -> stationCode = parser.getValueAsString("");
@@ -132,42 +126,48 @@ public class DatasetImporterService {
                                             default -> parser.skipChildren();
                                         }
                                     }
-
-                                    if (trainNo.isEmpty() || stationCode.isEmpty()) continue;
-
-                                    if (!trainNo.equals(lastTrain)) {
-                                        seq = 1;
-                                        lastTrain = trainNo;
-                                    }
-
-                                    TrainSchedule ts = new TrainSchedule();
-                                    ts.setTrainNumber(trainNo);
-                                    ts.setTrainName(trainName);
-                                    ts.setStationCode(stationCode);
-                                    ts.setArrivalTime(arrival);
-                                    ts.setDepartureTime(departure);
-                                    ts.setDayCount(day);
-                                    ts.setStopSequence(seq++);
-                                    batch.add(ts);
-
-                                    if (batch.size() >= 500) {
-                                        scheduleRepo.saveAll(batch);
-                                        scheduleRepo.flush();
-                                        entityManager.clear();
-                                        totalStops += batch.size();
-                                        batch.clear();
-                                        Thread.sleep(20);
+                                    if (!trainNo.isEmpty() && !stationCode.isEmpty()) {
+                                        byTrain.computeIfAbsent(trainNo, k -> new ArrayList<>())
+                                               .add(new RawStop(id, trainNo, trainName, stationCode, arrival, departure, day));
                                     }
                                 }
-                                if (!batch.isEmpty()) {
+                            }
+                        }
+
+                        List<TrainSchedule> batch = new ArrayList<>(500);
+                        int totalStops = 0;
+                        for (List<RawStop> stops : byTrain.values()) {
+                            stops.sort(Comparator.comparingLong(RawStop::id));
+                            int seq = 1;
+                            for (RawStop r : stops) {
+                                TrainSchedule ts = new TrainSchedule();
+                                ts.setTrainNumber(r.trainNo());
+                                ts.setTrainName(r.trainName());
+                                ts.setStationCode(r.stationCode());
+                                ts.setArrivalTime(r.arrival());
+                                ts.setDepartureTime(r.departure());
+                                ts.setDayCount(r.day());
+                                ts.setStopSequence(seq++);
+                                batch.add(ts);
+
+                                if (batch.size() >= 500) {
                                     scheduleRepo.saveAll(batch);
                                     scheduleRepo.flush();
                                     entityManager.clear();
                                     totalStops += batch.size();
+                                    batch.clear();
+                                    Thread.sleep(15);
                                 }
-                                System.out.println("Imported All Train Schedules: " + totalStops);
                             }
                         }
+                        if (!batch.isEmpty()) {
+                            scheduleRepo.saveAll(batch);
+                            scheduleRepo.flush();
+                            entityManager.clear();
+                            totalStops += batch.size();
+                        }
+                        byTrain.clear();
+                        System.out.println("Imported All Train Schedules: " + totalStops);
                     }
                 }
             } catch (Exception e) {
