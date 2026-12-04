@@ -3,6 +3,8 @@ package com.railradar.service;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.railradar.model.Station;
 import com.railradar.model.TrainSchedule;
 import com.railradar.repository.StationRepository;
@@ -44,7 +46,8 @@ public class DatasetImporterService {
     @EventListener(ApplicationReadyEvent.class)
     public void importDataIfEmpty() {
         TransactionTemplate txTemplate = new TransactionTemplate(txManager);
-        JsonFactory factory = new JsonFactory();
+        ObjectMapper mapper = new ObjectMapper();
+        JsonFactory factory = mapper.getFactory();
 
         try {
             if (stationRepo.count() == 0) {
@@ -56,61 +59,37 @@ public class DatasetImporterService {
 
                     try (JsonParser parser = factory.createParser(stFile)) {
                         while (parser.nextToken() != null) {
-                            if (parser.currentToken() == JsonToken.START_OBJECT) {
-                                String code = "", name = "";
-                                double lat = 0.0, lng = 0.0;
-                                while (parser.nextToken() != JsonToken.END_OBJECT) {
-                                    String f = parser.getCurrentName();
-                                    parser.nextToken();
-                                    if (f == null) continue;
-                                    switch (f) {
-                                        case "code" -> code = parser.getValueAsString("");
-                                        case "name" -> name = parser.getValueAsString("");
-                                        case "latitude", "lat" -> lat = parser.getValueAsDouble(0.0);
-                                        case "longitude", "lng" -> lng = parser.getValueAsDouble(0.0);
-                                        case "coordinates" -> {
-                                            if (parser.currentToken() == JsonToken.START_ARRAY) {
-                                                if (parser.nextToken() != JsonToken.END_ARRAY) lng = parser.getValueAsDouble(0.0);
-                                                if (parser.nextToken() != JsonToken.END_ARRAY) lat = parser.getValueAsDouble(0.0);
-                                                while (parser.currentToken() != JsonToken.END_ARRAY) parser.nextToken();
-                                            }
-                                        }
-                                        case "properties", "geometry" -> {
-                                            if (parser.currentToken() == JsonToken.START_OBJECT) {
-                                                while (parser.nextToken() != JsonToken.END_OBJECT) {
-                                                    String sub = parser.getCurrentName();
-                                                    parser.nextToken();
-                                                    if ("code".equals(sub)) code = parser.getValueAsString("");
-                                                    else if ("name".equals(sub)) name = parser.getValueAsString("");
-                                                    else if ("coordinates".equals(sub) && parser.currentToken() == JsonToken.START_ARRAY) {
-                                                        if (parser.nextToken() != JsonToken.END_ARRAY) lng = parser.getValueAsDouble(0.0);
-                                                        if (parser.nextToken() != JsonToken.END_ARRAY) lat = parser.getValueAsDouble(0.0);
-                                                        while (parser.currentToken() != JsonToken.END_ARRAY) parser.nextToken();
-                                                    } else parser.skipChildren();
-                                                }
-                                            }
-                                        }
-                                        default -> parser.skipChildren();
-                                    }
-                                }
-                                String cleanCode = code.trim().toUpperCase();
-                                if (!cleanCode.isEmpty() && !name.isEmpty() && seenCodes.add(cleanCode)) {
-                                    Station s = new Station();
-                                    s.setCode(cleanCode);
-                                    s.setName(name.trim());
-                                    s.setLatitude(lat);
-                                    s.setLongitude(lng);
-                                    batch.add(s);
+                            if (parser.currentToken() == JsonToken.FIELD_NAME && "features".equals(parser.getCurrentName())) {
+                                parser.nextToken(); // START_ARRAY
+                                while (parser.nextToken() == JsonToken.START_OBJECT) {
+                                    JsonNode feat = mapper.readTree(parser);
+                                    JsonNode props = feat.path("properties");
+                                    JsonNode geom = feat.path("geometry");
+                                    JsonNode coords = geom.path("coordinates");
 
-                                    if (batch.size() >= 500) {
-                                        List<Station> chunk = new ArrayList<>(batch);
-                                        batch.clear();
-                                        txTemplate.executeWithoutResult(st -> {
-                                            stationRepo.saveAll(chunk);
-                                            stationRepo.flush();
-                                            entityManager.clear();
-                                        });
-                                        totalStations += chunk.size();
+                                    String code = props.path("code").asText("").trim().toUpperCase();
+                                    String name = props.path("name").asText("").trim();
+                                    double lng = (coords.isArray() && coords.size() >= 2) ? coords.get(0).asDouble(0.0) : 0.0;
+                                    double lat = (coords.isArray() && coords.size() >= 2) ? coords.get(1).asDouble(0.0) : 0.0;
+
+                                    if (!code.isEmpty() && !name.isEmpty() && seenCodes.add(code)) {
+                                        Station s = new Station();
+                                        s.setCode(code);
+                                        s.setName(name);
+                                        s.setLatitude(lat);
+                                        s.setLongitude(lng);
+                                        batch.add(s);
+
+                                        if (batch.size() >= 500) {
+                                            List<Station> chunk = new ArrayList<>(batch);
+                                            batch.clear();
+                                            txTemplate.executeWithoutResult(st -> {
+                                                stationRepo.saveAll(chunk);
+                                                stationRepo.flush();
+                                                entityManager.clear();
+                                            });
+                                            totalStations += chunk.size();
+                                        }
                                     }
                                 }
                             }
@@ -129,7 +108,7 @@ public class DatasetImporterService {
                 }
             }
 
-            // Immediately seed 2026 TAG Vande Bharat, Sleeper & Amrit Bharat routes so UI works within 5s of deploy
+            // Immediately seed 2026 TAG Vande Bharat, Sleeper & Amrit Bharat routes
             patchService.seedVerified2026Trains();
 
             if (scheduleRepo.count() <= 200) {
