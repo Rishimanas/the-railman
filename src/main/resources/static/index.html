@@ -6,8 +6,6 @@
   <title>The Railman • Live Indian Railways Telemetry</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#141414" />
-
-  <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 
   <style>
@@ -37,12 +35,11 @@
       overflow: hidden;
     }
 
-    /* Floating Top-Left Search HUD */
     .hud-panel {
       position: fixed;
       top: 16px;
       left: 16px;
-      width: 370px;
+      width: 375px;
       max-width: calc(100vw - 32px);
       background: var(--bg-panel);
       backdrop-filter: blur(14px);
@@ -77,7 +74,6 @@
       font-size: 15px;
       display: grid;
       place-items: center;
-      letter-spacing: -0.5px;
     }
 
     .brand-title {
@@ -121,7 +117,6 @@
       font-weight: 600;
       border-radius: 7px;
       cursor: pointer;
-      transition: 0.2s;
     }
 
     .tab-btn.active {
@@ -143,7 +138,6 @@
       color: var(--text-main);
       font-size: 13.5px;
       outline: none;
-      transition: border-color 0.2s;
     }
 
     .input-field:focus {
@@ -199,7 +193,6 @@
       font-size: 13.5px;
       font-weight: 700;
       cursor: pointer;
-      transition: 0.15s;
     }
 
     .btn-primary:hover {
@@ -215,7 +208,6 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: 0.2s;
     }
 
     .btn-gps.active {
@@ -224,10 +216,9 @@
       color: #86efac;
     }
 
-    /* Train Results Drawer inside HUD */
     .results-box {
       margin-top: 10px;
-      max-height: 210px;
+      max-height: 220px;
       overflow-y: auto;
       display: none;
       border-top: 1px solid var(--border-subtle);
@@ -241,7 +232,6 @@
       padding: 9px 11px;
       margin-bottom: 6px;
       cursor: pointer;
-      transition: 0.15s;
     }
 
     .train-result-card:hover {
@@ -249,12 +239,11 @@
       background: rgba(245, 197, 24, 0.1);
     }
 
-    /* Bottom-Left Live Telemetry & Wake-Up Card */
     .telemetry-card {
       position: fixed;
       bottom: 18px;
       left: 16px;
-      width: 370px;
+      width: 375px;
       max-width: calc(100vw - 32px);
       background: var(--bg-panel);
       backdrop-filter: blur(14px);
@@ -307,11 +296,6 @@
       cursor: pointer;
     }
 
-    .btn-spot:hover {
-      background: rgba(245, 197, 24, 0.28);
-    }
-
-    /* Custom Train Plate Marker */
     .train-plate {
       background: #141416;
       color: #f4f4f6;
@@ -321,7 +305,8 @@
       font-size: 11px;
       font-weight: 700;
       white-space: nowrap;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.65);
+      cursor: pointer;
     }
 
     .train-plate span {
@@ -374,7 +359,7 @@
     <!-- Train Number Form -->
     <div id="formTrain" class="hidden">
       <div class="input-group">
-        <input type="text" id="trainNumberInput" class="input-field" placeholder="Enter Train No (e.g. 12821, 20835, 18045)..." />
+        <input type="text" id="trainNumberInput" class="input-field" placeholder="Enter Train No (e.g. 12842, 12821, 20835)..." />
       </div>
       <div class="action-row">
         <button class="btn-primary" onclick="locateSingleTrain()">Locate Train</button>
@@ -388,7 +373,7 @@
   <!-- Bottom-Left Live Status Card -->
   <div class="telemetry-card">
     <div class="telemetry-title" id="statusTitle">Ready on Track</div>
-    <div class="telemetry-sub" id="statusSub">Tap any train plate on the map or search your route above.</div>
+    <div class="telemetry-sub" id="statusSub">Loading live corridor radar across Indian Railways...</div>
     <div class="telemetry-controls" id="telemetryControls">
       <select class="select-alarm" id="wakeupSelect" onchange="setWakeupAlarm()">
         <option value="">Set Station Wake-Up Alert...</option>
@@ -397,7 +382,6 @@
     </div>
   </div>
 
-  <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
   <script>
@@ -405,15 +389,16 @@
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18
     }).addTo(map);
 
-    let activeTrain = null;
+    let activeTrainNo = null;
+    let activeTrainName = '';
     let routePolyline = null;
-    let trainMarker = null;
+    let selectedTrainMarker = null;
     let stationLayerGroup = L.layerGroup().addTo(map);
+    let radarTrainsLayer = L.layerGroup().addTo(map);
     let gpsWatchId = null;
     let alarmTargetCode = null;
     const sessionId = 'railman-' + Math.random().toString(36).substring(2, 10);
@@ -450,6 +435,9 @@
 
       input.addEventListener('input', () => {
         clearTimeout(timer);
+        if (inputId === 'fromStation') selectedFromCode = '';
+        if (inputId === 'toStation') selectedToCode = '';
+
         const q = input.value.trim();
         if (q.length < 2) {
           list.style.display = 'none';
@@ -479,16 +467,53 @@
           } catch (e) {
             console.error(e);
           }
-        }, 250);
+        }, 220);
       });
     }
 
     bindAutocomplete('fromStation', 'fromList', code => selectedFromCode = code);
     bindAutocomplete('toStation', 'toList', code => selectedToCode = code);
 
+    // Load all live trains visible in map bounds (/api/radar/live)
+    async function refreshRadarTrains() {
+      try {
+        const b = map.getBounds();
+        const url = `/api/radar/live?minLat=${b.getSouth()}&maxLat=${b.getNorth()}&minLng=${b.getWest()}&maxLng=${b.getEast()}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const trains = await res.json();
+        radarTrainsLayer.clearLayers();
+
+        trains.forEach(t => {
+          if (!t.lat || !t.lng || (t.lat === 0 && t.lng === 0)) return;
+          const shortName = (t.trainName || '').replace(/Express/i, 'Exp').slice(0, 24);
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="train-plate" onclick="trackSingleTrain('${t.trainNumber}', true)"><span>${t.trainNumber}</span> • ${shortName}</div>`,
+            iconAnchor: [55, 12]
+          });
+          L.marker([t.lat, t.lng], { icon }).addTo(radarTrainsLayer);
+        });
+
+        if (!activeTrainNo) {
+          document.getElementById('statusSub').textContent =
+            trains.length > 0
+              ? `${trains.length} live trains active in view. Tap any train plate or search above.`
+              : 'Tap any train plate on the map or search your route above.';
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    map.on('moveend', refreshRadarTrains);
+    refreshRadarTrains();
+    setInterval(refreshRadarTrains, 30000);
+
+    // Search Trains Between Stations (/api/trains/between)
     async function searchBetweenStations() {
-      const from = selectedFromCode || document.getElementById('fromStation').value.trim().toUpperCase();
-      const to = selectedToCode || document.getElementById('toStation').value.trim().toUpperCase();
+      const from = selectedFromCode || document.getElementById('fromStation').value.trim();
+      const to = selectedToCode || document.getElementById('toStation').value.trim();
       if (!from || !to) return;
 
       const box = document.getElementById('resultsBox');
@@ -498,14 +523,18 @@
       try {
         const res = await fetch(`/api/trains/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
         const trains = await res.json();
-        if (!trains.length) {
-          box.innerHTML = '<div style="font-size:12px;color:#ef4444;padding:6px;">No direct trains found for this pair.</div>';
+        if (!trains || !trains.length) {
+          box.innerHTML = '<div style="font-size:12px;color:#ef4444;padding:6px;">No direct trains running today for this route.</div>';
           return;
         }
         box.innerHTML = trains.map(t => `
-          <div class="train-result-card" onclick="loadTrainOnMap('${t.trainNumber}')">
-            <div style="font-size:12.5px;font-weight:700;color:#f5c518;">${t.trainNumber} • ${t.trainName}</div>
-            <div style="font-size:11px;color:#9ca3af;margin-top:2px;">Dep ${t.departureTime || '--'} → Arr ${t.arrivalTime || '--'}</div>
+          <div class="train-result-card" onclick="trackSingleTrain('${t.trainNumber}', true)">
+            <div style="font-size:12.5px;font-weight:700;color:#f5c518;">
+              ${t.trainNumber} • ${t.trainName} ${t.isLiveNow ? '<span style="color:#22c55e;">● LIVE</span>' : ''}
+            </div>
+            <div style="font-size:11px;color:#9ca3af;margin-top:2px;">
+              Dep ${t.fromDeparture || '--'} → Arr ${t.toArrival || '--'}
+            </div>
           </div>
         `).join('');
       } catch (err) {
@@ -515,42 +544,44 @@
 
     function locateSingleTrain() {
       const num = document.getElementById('trainNumberInput').value.trim();
-      if (num) loadTrainOnMap(num);
+      if (num) trackSingleTrain(num, true);
     }
 
-    async function loadTrainOnMap(trainNumber) {
-      document.getElementById('statusTitle').textContent = `Locating Train ${trainNumber}...`;
-      document.getElementById('statusSub').textContent = 'Syncing 2026 timetable & live telemetry...';
+    // Fetch BOTH /route (schedule) and /live (position) so scheduled trains still plot cleanly!
+    async function trackSingleTrain(trainNo, fitMap = true) {
+      activeTrainNo = trainNo;
+      document.getElementById('statusTitle').textContent = `Locating Train ${trainNo}...`;
+      document.getElementById('statusSub').textContent = 'Syncing 2026 schedule & live telemetry...';
 
       try {
-        const res = await fetch(`/api/trains/${encodeURIComponent(trainNumber)}/live`);
-        if (!res.ok) throw new Error('Train not found');
-        const data = await res.json();
-        if (!data || !data.trainNumber) throw new Error('Empty telemetry');
+        const [liveRes, routeRes] = await Promise.all([
+          fetch(`/api/trains/${encodeURIComponent(trainNo)}/live`),
+          fetch(`/api/trains/${encodeURIComponent(trainNo)}/route`)
+        ]);
 
-        activeTrain = data;
-        renderTrainTelemetry(data);
-      } catch (e) {
-        document.getElementById('statusTitle').textContent = `Train ${trainNumber} Unavailable`;
-        document.getElementById('statusSub').textContent = 'Check the train number or try again shortly.';
-      }
-    }
+        const liveText = liveRes.ok ? await liveRes.text() : '';
+        const livePos = liveText ? JSON.parse(liveText) : null;
+        const stops = routeRes.ok ? await routeRes.json() : [];
 
-    function renderTrainTelemetry(data) {
-      if (routePolyline) map.removeLayer(routePolyline);
-      if (trainMarker) map.removeLayer(trainMarker);
-      stationLayerGroup.clearLayers();
+        if ((!stops || stops.length === 0) && !livePos) {
+          document.getElementById('statusTitle').textContent = `Train ${trainNo} Not Found`;
+          document.getElementById('statusSub').textContent = 'Check the train number or wait for 2026 schedule sync.';
+          return;
+        }
 
-      const coords = [];
-      const wakeupSelect = document.getElementById('wakeupSelect');
-      wakeupSelect.innerHTML = '<option value="">Set Station Wake-Up Alert...</option>';
+        if (routePolyline) map.removeLayer(routePolyline);
+        if (selectedTrainMarker) map.removeLayer(selectedTrainMarker);
+        stationLayerGroup.clearLayers();
 
-      if (Array.isArray(data.route)) {
-        data.route.forEach(stop => {
+        const coords = [];
+        const wakeupSelect = document.getElementById('wakeupSelect');
+        wakeupSelect.innerHTML = '<option value="">Set Station Wake-Up Alert...</option>';
+
+        stops.forEach(stop => {
           if (stop.lat && stop.lng && (stop.lat !== 0 || stop.lng !== 0)) {
             coords.push([stop.lat, stop.lng]);
             L.circleMarker([stop.lat, stop.lng], {
-              radius: 4,
+              radius: 4.5,
               color: '#f5c518',
               fillColor: '#141416',
               fillOpacity: 1,
@@ -563,32 +594,49 @@
           opt.textContent = `Wake at ${stop.stationCode} (${stop.arrivalTime})`;
           wakeupSelect.appendChild(opt);
         });
-      }
 
-      if (coords.length > 1) {
-        routePolyline = L.polyline(coords, { color: '#f5c518', weight: 4, opacity: 0.85 }).addTo(map);
-        map.fitBounds(routePolyline.getBounds(), { padding: [55, 55] });
-      }
+        if (coords.length > 1) {
+          routePolyline = L.polyline(coords, { color: '#f5c518', weight: 4, opacity: 0.85 }).addTo(map);
+          if (fitMap && !livePos) {
+            map.fitBounds(routePolyline.getBounds(), { padding: [55, 55] });
+          }
+        }
 
-      if (data.lat && data.lng && (data.lat !== 0 || data.lng !== 0)) {
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="train-plate"><span>${data.trainNumber}</span> • ${data.trainName}</div>`,
-          iconAnchor: [60, 14]
-        });
-        trainMarker = L.marker([data.lat, data.lng], { icon }).addTo(map);
-        map.setView([data.lat, data.lng], 9);
-      }
+        if (livePos && livePos.lat && livePos.lng) {
+          activeTrainName = livePos.trainName || `Train ${trainNo}`;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="train-plate"><span>${livePos.trainNumber}</span> • ${activeTrainName}</div>`,
+            iconAnchor: [60, 14]
+          });
+          selectedTrainMarker = L.marker([livePos.lat, livePos.lng], { icon }).addTo(map);
+          if (fitMap) map.setView([livePos.lat, livePos.lng], 9);
 
-      const delayText = data.delayMinutes > 0 ? `Running ${data.delayMinutes}m late` : 'On Time';
-      document.getElementById('statusTitle').textContent = `${data.trainNumber} • ${data.trainName}`;
-      document.getElementById('statusSub').textContent =
-        `Near ${data.currentStation || 'En Route'} • ${delayText} • Live Feed`;
-      document.getElementById('telemetryControls').style.display = 'grid';
+          const stationLabel = livePos.crossingStationName || livePos.nearestStationName || livePos.sectionToName || 'En Route';
+          const codeLabel = livePos.crossingStationCode || livePos.nearestStationCode || '';
+          const delayText = livePos.delayMinutes > 0 ? `Running ${livePos.delayMinutes}m late` : 'On Time';
 
-      if (alarmTargetCode && data.currentStationCode === alarmTargetCode) {
-        alert(`WAKE-UP ALERT: Train ${data.trainNumber} is approaching ${alarmTargetCode}!`);
-        alarmTargetCode = null;
+          document.getElementById('statusTitle').textContent = `${livePos.trainNumber} • ${activeTrainName}`;
+          document.getElementById('statusSub').textContent =
+            `${livePos.crossingStatus || 'Passing'} ${stationLabel} ${codeLabel ? '(' + codeLabel + ')' : ''} • ${delayText} • ${livePos.liveSource || 'Live Feed'}`;
+
+          if (alarmTargetCode && (livePos.nearestStationCode === alarmTargetCode || livePos.crossingStationCode === alarmTargetCode)) {
+            alert(`WAKE-UP ALERT: Train ${livePos.trainNumber} is approaching ${alarmTargetCode}!`);
+            alarmTargetCode = null;
+          }
+        } else {
+          const origin = stops[0];
+          const dest = stops[stops.length - 1];
+          document.getElementById('statusTitle').textContent = `${trainNo} • ${origin.stationCode} → ${dest.stationCode}`;
+          document.getElementById('statusSub').textContent =
+            `Route loaded (${stops.length} stops) • Departs ${origin.stationName} at ${origin.departureTime} • Not currently running at this hour.`;
+        }
+
+        document.getElementById('telemetryControls').style.display = 'grid';
+      } catch (e) {
+        console.error(e);
+        document.getElementById('statusTitle').textContent = `Train ${trainNo} Unavailable`;
+        document.getElementById('statusSub').textContent = 'Could not load train schedule or telemetry.';
       }
     }
 
@@ -613,7 +661,7 @@
         return;
       }
 
-      if (!activeTrain) {
+      if (!activeTrainNo) {
         alert('Select or locate a train first before enabling On-Board GPS.');
         return;
       }
@@ -630,19 +678,19 @@
     }
 
     function reportCrowdSighting() {
-      if (!activeTrain) return;
+      if (!activeTrainNo) return;
       navigator.geolocation.getCurrentPosition(pos => {
-        sendPing(pos.coords.latitude, pos.coords.longitude, 0, true);
+        sendPing(pos.coords.latitude, pos.coords.longitude, 75, true);
       }, () => alert('Enable location permission to submit a crowd sighting.'));
     }
 
     async function sendPing(lat, lng, speed, isSpot) {
       try {
-        const url = `/api/trains/${encodeURIComponent(activeTrain.trainNumber)}/ping?sessionId=${sessionId}&lat=${lat}&lng=${lng}&speed=${speed}&spot=${isSpot}`;
+        const url = `/api/trains/${encodeURIComponent(activeTrainNo)}/ping?sessionId=${sessionId}&lat=${lat}&lng=${lng}&speed=${speed}&spot=${isSpot}`;
         const res = await fetch(url, { method: 'POST' });
         const result = await res.json();
-        if (result.accepted && result.updatedPosition) {
-          renderTrainTelemetry(result.updatedPosition);
+        if (result.accepted) {
+          trackSingleTrain(activeTrainNo, false);
         } else if (isSpot) {
           alert(result.message || 'Location outside corridor.');
         }
