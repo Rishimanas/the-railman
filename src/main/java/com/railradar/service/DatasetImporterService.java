@@ -50,14 +50,12 @@ public class DatasetImporterService {
             if (stationRepo.count() == 0) {
                 File stFile = new File("data/stations.json");
                 if (stFile.exists()) {
+                    Set<String> seenCodes = new HashSet<>(12000);
                     List<Station> batch = new ArrayList<>(500);
                     int totalStations = 0;
 
                     try (JsonParser parser = factory.createParser(stFile)) {
                         while (parser.nextToken() != null) {
-                            if (parser.currentToken() == JsonToken.FIELD_NAME && "code".equals(parser.getCurrentName())) {
-                                // Handled via object scan below
-                            }
                             if (parser.currentToken() == JsonToken.START_OBJECT) {
                                 String code = "", name = "";
                                 double lat = 0.0, lng = 0.0;
@@ -95,9 +93,10 @@ public class DatasetImporterService {
                                         default -> parser.skipChildren();
                                     }
                                 }
-                                if (!code.isEmpty() && !name.isEmpty()) {
+                                String cleanCode = code.trim().toUpperCase();
+                                if (!cleanCode.isEmpty() && !name.isEmpty() && seenCodes.add(cleanCode)) {
                                     Station s = new Station();
-                                    s.setCode(code.trim());
+                                    s.setCode(cleanCode);
                                     s.setName(name.trim());
                                     s.setLatitude(lat);
                                     s.setLongitude(lng);
@@ -130,9 +129,13 @@ public class DatasetImporterService {
                 }
             }
 
-            if (scheduleRepo.count() == 0) {
+            // Immediately seed 2026 TAG Vande Bharat, Sleeper & Amrit Bharat routes so UI works within 5s of deploy
+            patchService.seedVerified2026Trains();
+
+            if (scheduleRepo.count() <= 200) {
                 File schedFile = new File("data/schedules.json");
                 if (schedFile.exists()) {
+                    Set<String> preSeeded = patchService.getSeededTrainNumbers();
                     Map<String, Integer> seqMap = new HashMap<>(12000);
                     List<TrainSchedule> batch = new ArrayList<>(500);
                     int totalStops = 0;
@@ -157,14 +160,16 @@ public class DatasetImporterService {
                                         default -> parser.skipChildren();
                                     }
                                 }
-                                if (!trainNo.isEmpty() && !stationCode.isEmpty()) {
-                                    int seq = seqMap.getOrDefault(trainNo, 0) + 1;
-                                    seqMap.put(trainNo, seq);
+                                String cleanTrain = trainNo.trim();
+                                String cleanSt = stationCode.trim().toUpperCase();
+                                if (!cleanTrain.isEmpty() && !cleanSt.isEmpty() && !preSeeded.contains(cleanTrain)) {
+                                    int seq = seqMap.getOrDefault(cleanTrain, 0) + 1;
+                                    seqMap.put(cleanTrain, seq);
 
                                     TrainSchedule ts = new TrainSchedule();
-                                    ts.setTrainNumber(trainNo);
+                                    ts.setTrainNumber(cleanTrain);
                                     ts.setTrainName(trainName);
-                                    ts.setStationCode(stationCode);
+                                    ts.setStationCode(cleanSt);
                                     ts.setArrivalTime(arrival);
                                     ts.setDepartureTime(departure);
                                     ts.setDayCount(day);
