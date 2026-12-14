@@ -732,15 +732,20 @@
     refreshMapLayers();
     setInterval(refreshLiveRadarTrains, 30000);
 
-    // 3. Source -> Destination Search
+    function parseInputStationCode(val) {
+      const m = (val || '').match(/\(([A-Za-z0-9]+)\)/);
+      return m ? m[1].toUpperCase() : (val || '').trim().toUpperCase();
+    }
+
+    // 3. Source -> Destination Search (instant RAM lookup + hub terminals)
     async function searchBetweenStations() {
-      const from = selectedFromCode || document.getElementById('fromStation').value.trim();
-      const to = selectedToCode || document.getElementById('toStation').value.trim();
+      const from = selectedFromCode || parseInputStationCode(document.getElementById('fromStation').value);
+      const to = selectedToCode || parseInputStationCode(document.getElementById('toStation').value);
       if (!from || !to) return;
 
       const hint = document.getElementById('searchHint');
       const box = document.getElementById('resultsBox');
-      hint.textContent = 'Searching direct trains...';
+      hint.textContent = `Searching ${from} → ${to}...`;
       box.style.display = 'block';
       box.innerHTML = '';
 
@@ -748,18 +753,18 @@
         const res = await fetch(`/api/trains/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
         const trains = await res.json();
         if (!trains || !trains.length) {
-          hint.textContent = 'No direct trains found between these stations today.';
+          hint.textContent = `No direct trains found between ${from} and ${to}.`;
           box.style.display = 'none';
           return;
         }
-        hint.textContent = `Found ${trains.length} direct train(s):`;
+        hint.textContent = `Found ${trains.length} direct train(s) (${from} → ${to}):`;
         box.innerHTML = trains.map(t => `
           <div class="train-card" onclick="trackSingleTrain('${t.trainNumber}', true)">
             <div style="font-size:12.5px;font-weight:700;color:#38bdf8;">
               ${t.trainNumber} • ${t.trainName} ${t.isLiveNow ? '<span style="color:#4ade80;">● LIVE</span>' : ''}
             </div>
             <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">
-              Dep ${t.fromDeparture || '--'} → Arr ${t.toArrival || '--'}
+              <span style="color:#facc15;font-weight:700;">${t.fromCode || from}</span> Dep ${t.fromDeparture || '--'} → <span style="color:#facc15;font-weight:700;">${t.toCode || to}</span> Arr ${t.toArrival || '--'}
             </div>
           </div>
         `).join('');

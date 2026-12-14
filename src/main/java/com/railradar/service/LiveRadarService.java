@@ -113,6 +113,107 @@ public class LiveRadarService {
         return calculateTrainPosition(trainNumber, nowIst.toSecondOfDay());
     }
 
+    public List> findDirectTrainsBetween(String rawFrom, String rawTo) {
+        ensureCaches();
+        String fromCode = extractStationCode(rawFrom);
+        String toCode = extractStationCode(rawTo);
+        if (fromCode.isEmpty() || toCode.isEmpty()) return Collections.emptyList();
+
+        Set<String> fromHubs = expandCityHubs(fromCode);
+        Set<String> toHubs = expandCityHubs(toCode);
+
+        Set<String> candidateTrains = new HashSet<>();
+        for (String fc : fromHubs) {
+            Set<String> list = stationToTrainsCache.get(fc);
+            if (list != null) candidateTrains.addAll(list);
+        }
+
+        LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
+        int nowSec = nowIst.toSecondOfDay();
+        List> results = new ArrayList<>();
+
+        for (String trainNo : candidateTrains) {
+            List<TrainSchedule> stops = scheduleCache.get(trainNo);
+            if (stops == null || stops.size() < 2) continue;
+
+            TrainSchedule matchedFrom = null;
+            TrainSchedule matchedTo = null;
+
+            for (TrainSchedule st : stops) {
+                String code = st.getStationCode();
+                if (matchedFrom == null && fromHubs.contains(code)) {
+                    matchedFrom = st;
+                } else if (matchedFrom != null && toHubs.contains(code)) {
+                    matchedTo = st;
+                    break;
+                }
+            }
+
+            if (matchedFrom != null && matchedTo != null) {
+                boolean exactMatch = matchedFrom.getStationCode().equals(fromCode) && matchedTo.getStationCode().equals(toCode);
+                LiveTrainPositionDTO live = calculateTrainPosition(trainNo, nowSec);
+
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("trainNumber", trainNo);
+                item.put("trainName", matchedFrom.getTrainName());
+                item.put("fromCode", matchedFrom.getStationCode());
+                item.put("toCode", matchedTo.getStationCode());
+                item.put("fromDeparture", matchedFrom.getDepartureTime() != null && !matchedFrom.getDepartureTime().equalsIgnoreCase("None")
+                        ? matchedFrom.getDepartureTime() : matchedFrom.getArrivalTime());
+                item.put("toArrival", matchedTo.getArrivalTime() != null && !matchedTo.getArrivalTime().equalsIgnoreCase("None")
+                        ? matchedTo.getArrivalTime() : matchedTo.getDepartureTime());
+                item.put("isLiveNow", live != null);
+                item.put("exactStationMatch", exactMatch);
+                results.add(item);
+            }
+        }
+
+        results.sort((a, b) -> {
+            boolean aExact = Boolean.TRUE.equals(a.get("exactStationMatch"));
+            boolean bExact = Boolean.TRUE.equals(b.get("exactStationMatch"));
+            if (aExact != bExact) return aExact ? -1 : 1;
+            boolean aLive = Boolean.TRUE.equals(a.get("isLiveNow"));
+            boolean bLive = Boolean.TRUE.equals(b.get("isLiveNow"));
+            if (aLive != bLive) return aLive ? -1 : 1;
+            return String.valueOf(a.get("fromDeparture")).compareTo(String.valueOf(b.get("fromDeparture")));
+        });
+
+        return results;
+    }
+
+    private String extractStationCode(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toUpperCase();
+        int open = s.lastIndexOf('(');
+        int close = s.lastIndexOf(')');
+        if (open != -1 && close > open) {
+            return s.substring(open + 1, close).trim();
+        }
+        return s;
+    }
+
+    private Set<String> expandCityHubs(String code) {
+        if (Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH").contains(code)) {
+            return Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH");
+        }
+        if (Set.of("SBC", "SMVB", "YPR", "BNC", "KJM").contains(code)) {
+            return Set.of("SBC", "SMVB", "YPR", "BNC", "KJM");
+        }
+        if (Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE").contains(code)) {
+            return Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE");
+        }
+        if (Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL").contains(code)) {
+            return Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL");
+        }
+        if (Set.of("MAS", "MS", "TBM", "PER").contains(code)) {
+            return Set.of("MAS", "MS", "TBM", "PER");
+        }
+        if (Set.of("SC", "HYB", "KCG", "LPI", "CHZ").contains(code)) {
+            return Set.of("SC", "HYB", "KCG", "LPI", "CHZ");
+        }
+        return Set.of(code);
+    }
+
     private boolean isTrainRunningToday(String trainNo, int stopDayCount) {
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
