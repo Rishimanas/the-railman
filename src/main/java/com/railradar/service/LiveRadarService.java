@@ -464,4 +464,28 @@ public class LiveRadarService {
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
+
+    public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
+        ensureCaches();
+        if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
+        String q = query.trim().toUpperCase();
+        java.util.List<java.util.Map<String, Object>> matches = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, java.util.List<TrainSchedule>> entry : scheduleCache.entrySet()) {
+            java.util.List<TrainSchedule> stops = entry.getValue();
+            if (stops == null || stops.isEmpty()) continue;
+            String tNo = entry.getKey();
+            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
+            if (tNo.contains(q) || tName.toUpperCase().contains(q)) {
+                String src = stops.get(0).getStationCode();
+                String dst = stops.get(stops.size() - 1).getStationCode();
+                matches.add(java.util.Map.of(
+                    "trainNumber", tNo,
+                    "trainName", tName,
+                    "route", src + " -> " + dst
+                ));
+                if (matches.size() >= 12) break;
+            }
+        }
+        return matches;
+    }
 }
