@@ -15,8 +15,10 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.stream.Collectors;
 
@@ -34,6 +36,17 @@ public class LiveRadarService {
         public boolean exactStationMatch;
     }
 
+    public static class OvertakeEvent {
+        public String id;
+        public String message;
+        public String stationCode;
+        public String stationName;
+        public double lat;
+        public double lng;
+        public String timeIst;
+        public long timestampMs;
+    }
+
     private final StationRepository stationRepo;
     private final TrainScheduleRepository scheduleRepo;
     private final CrowdGpsService crowdGpsService;
@@ -42,6 +55,8 @@ public class LiveRadarService {
     private final Map<String, Set<String>> stationToTrainsCache = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
     private final Set<String> cancelledToday = new CopyOnWriteArraySet<>(Set.of("22839", "20839"));
+    private final List<OvertakeEvent> recentOvertakes = new CopyOnWriteArrayList<>();
+    private final Map<String, Long> overtakeCooldown = new ConcurrentHashMap<>();
 
     public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
         this.stationRepo = stationRepo;
@@ -56,6 +71,12 @@ public class LiveRadarService {
     public void setTrainCancelledToday(String trainNumber, boolean cancelled) {
         if (cancelled) cancelledToday.add(trainNumber.trim());
         else cancelledToday.remove(trainNumber.trim());
+    }
+
+    public List<OvertakeEvent> getRecentOvertakes() {
+        long cutoff = System.currentTimeMillis() - (45 * 60 * 1000L);
+        recentOvertakes.removeIf(e -> e.timestampMs < cutoff);
+        return recentOvertakes;
     }
 
     private void ensureCaches() {
@@ -73,10 +94,7 @@ public class LiveRadarService {
 
     private void loadFromSchedulesJson() {
         File file = new File("data/schedules.json");
-        if (!file.exists()) {
-            System.out.println("[RADAR CACHE] data/schedules.json not found!");
-            return;
-        }
+        if (!file.exists()) return;
         try (JsonParser parser = new JsonFactory().createParser(file)) {
             if (parser.nextToken() != JsonToken.START_ARRAY) return;
 
@@ -87,12 +105,7 @@ public class LiveRadarService {
             String lastTrain = "";
 
             while (parser.nextToken() == JsonToken.START_OBJECT) {
-                String trainNo = "";
-                String trainName = "";
-                String stationCode = "";
-                String arrival = "None";
-                String departure = "None";
-                String runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
+                String trainNo = "", trainName = "", stationCode = "", arrival = "None", departure = "None", runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
                 int day = 1;
 
                 while (parser.nextToken() != JsonToken.END_OBJECT) {
@@ -182,7 +195,51 @@ public class LiveRadarService {
                 if (liveList.size() >= 85) break;
             }
         }
+
+        detectOvertakesInViewport(liveList);
         return liveList;
+    }
+
+    private void detectOvertakesInViewport(List<LiveTrainPositionDTO> liveList) {
+        if (liveList.size() < 2) return;
+        long nowMs = System.currentTimeMillis();
+        String timeStr = LocalTime.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+        for (int i = 0; i < liveList.size(); i++) {
+            LiveTrainPositionDTO fast = liveList.get(i);
+            if (fast.speedKmph < 45) continue;
+
+            for (int j = 0; j < liveList.size(); j++) {
+                if (i == j) continue;
+                LiveTrainPositionDTO slow = liveList.get(j);
+                if (fast.speedKmph - slow.speedKmph < 25) continue;
+
+                double dist = haversineKm(fast.lat, fast.lng, slow.lat, slow.lng);
+                if (dist <= 2.2) {
+                    String pairKey = fast.trainNumber + "_OVER_" + slow.trainNumber;
+                    Long lastFired = overtakeCooldown.get(pairKey);
+                    if (lastFired == null || (nowMs - lastFired) > 30 * 60 * 1000L) {
+                        overtakeCooldown.put(pairKey, nowMs);
+                        String stLabel = (fast.crossingStationName != null ? fast.crossingStationName : "Section")
+                                + (fast.crossingStationCode != null ? " (" + fast.crossingStationCode + ")" : "");
+                        OvertakeEvent ev = new OvertakeEvent();
+                        ev.id = pairKey + "_" + nowMs;
+                        ev.stationCode = fast.crossingStationCode;
+                        ev.stationName = fast.crossingStationName;
+                        ev.lat = fast.lat;
+                        ev.lng = fast.lng;
+                        ev.timeIst = timeStr;
+                        ev.timestampMs = nowMs;
+                        ev.message = fast.trainNumber + " (" + fast.trainName + ") overtakes "
+                                + slow.trainNumber + " (" + slow.trainName + ") at " + stLabel;
+                        recentOvertakes.add(0, ev);
+                        if (recentOvertakes.size() > 15) {
+                            recentOvertakes.remove(recentOvertakes.size() - 1);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     public LiveTrainPositionDTO getSingleTrainLivePosition(String trainNumber) {
@@ -269,24 +326,12 @@ public class LiveRadarService {
     }
 
     private Set<String> expandCityHubs(String code) {
-        if (Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH").contains(code)) {
-            return Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH");
-        }
-        if (Set.of("SBC", "SMVB", "YPR", "BNC", "KJM").contains(code)) {
-            return Set.of("SBC", "SMVB", "YPR", "BNC", "KJM");
-        }
-        if (Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE").contains(code)) {
-            return Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE");
-        }
-        if (Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL").contains(code)) {
-            return Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL");
-        }
-        if (Set.of("MAS", "MS", "TBM", "PER").contains(code)) {
-            return Set.of("MAS", "MS", "TBM", "PER");
-        }
-        if (Set.of("SC", "HYB", "KCG", "LPI", "CHZ").contains(code)) {
-            return Set.of("SC", "HYB", "KCG", "LPI", "CHZ");
-        }
+        if (Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH").contains(code)) return Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH");
+        if (Set.of("SBC", "SMVB", "YPR", "BNC", "KJM").contains(code)) return Set.of("SBC", "SMVB", "YPR", "BNC", "KJM");
+        if (Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE").contains(code)) return Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE");
+        if (Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL").contains(code)) return Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL");
+        if (Set.of("MAS", "MS", "TBM", "PER").contains(code)) return Set.of("MAS", "MS", "TBM", "PER");
+        if (Set.of("SC", "HYB", "KCG", "LPI", "CHZ").contains(code)) return Set.of("SC", "HYB", "KCG", "LPI", "CHZ");
         return Set.of(code);
     }
 
@@ -302,6 +347,14 @@ public class LiveRadarService {
                 ? scheduleRunsOn.toUpperCase()
                 : "MON,TUE,WED,THU,FRI,SAT,SUN";
         return runDays.contains(shortDay);
+    }
+
+    private boolean isScheduledHalt(TrainSchedule st) {
+        if (st == null) return false;
+        String arr = st.getArrivalTime();
+        String dep = st.getDepartureTime();
+        if (arr == null || dep == null || arr.equalsIgnoreCase("None") || dep.equalsIgnoreCase("None")) return true;
+        return !arr.trim().equals(dep.trim());
     }
 
     private LiveTrainPositionDTO calculateTrainPosition(String trainNumber, int nowSec) {
@@ -320,6 +373,50 @@ public class LiveRadarService {
         int effectiveNowSec = (nowSec - (delayMins * 60) + 86400) % 86400;
 
         int n = allStops.size();
+
+        // 1. Check if train is currently STANDING at a scheduled halt (between arrival and departure)
+        for (int i = 0; i < n; i++) {
+            TrainSchedule st = allStops.get(i);
+            Integer arrSec = parseTimeSeconds(st.getArrivalTime());
+            Integer depSec = parseTimeSeconds(st.getDepartureTime());
+            if (arrSec != null && depSec != null && !arrSec.equals(depSec)) {
+                boolean atPlatform = (depSec >= arrSec)
+                        ? (effectiveNowSec >= arrSec && effectiveNowSec <= depSec)
+                        : (effectiveNowSec >= arrSec || effectiveNowSec <= depSec);
+                if (atPlatform) {
+                    if (!isTrainRunningToday(trainNumber, st.getDayCount(), st.getRunsOn())) return null;
+                    Station platformSt = stationCache.get(st.getStationCode());
+                    if (platformSt == null) continue;
+
+                    String[] commSection = findCommercialSection(allStops, i, platformSt, platformSt);
+                    LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
+                    dto.trainNumber = st.getTrainNumber();
+                    dto.trainName = st.getTrainName();
+                    dto.lat = platformSt.getLatitude();
+                    dto.lng = platformSt.getLongitude();
+                    dto.crossingStationCode = platformSt.getCode();
+                    dto.crossingStationName = platformSt.getName();
+                    dto.crossingDistanceKm = 0.0;
+                    dto.crossingStatus = "Standing at " + platformSt.getName();
+                    dto.nearestStationCode = platformSt.getCode();
+                    dto.nearestStationName = platformSt.getName();
+                    dto.distanceKm = 0.0;
+                    dto.sectionFromCode = commSection[0];
+                    dto.sectionFromName = commSection[1];
+                    dto.sectionToCode = commSection[2];
+                    dto.sectionToName = commSection[3];
+                    dto.lastDeparture = commSection[4];
+                    dto.nextArrival = commSection[5];
+                    dto.delayMinutes = delayMins;
+                    dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
+                    dto.onboardCount = 0;
+                    dto.speedKmph = 0;
+                    return dto;
+                }
+            }
+        }
+
+        // 2. Interpolate moving position between stations
         Integer[] passSec = new Integer[n];
         for (int i = 0; i < n; i++) {
             Integer dep = parseTimeSeconds(allStops.get(i).getDepartureTime());
@@ -355,18 +452,20 @@ public class LiveRadarService {
 
             boolean inSegment = false;
             double progress = 0.0;
+            int segDurationSec = 0;
 
             if (arrSec >= depSec) {
                 if (effectiveNowSec >= depSec && effectiveNowSec <= arrSec) {
                     inSegment = true;
-                    progress = (arrSec == depSec) ? 0.5 : (double) (effectiveNowSec - depSec) / (arrSec - depSec);
+                    segDurationSec = arrSec - depSec;
+                    progress = (segDurationSec == 0) ? 0.5 : (double) (effectiveNowSec - depSec) / segDurationSec;
                 }
             } else {
                 if (effectiveNowSec >= depSec || effectiveNowSec <= arrSec) {
                     inSegment = true;
-                    int total = (86400 - depSec) + arrSec;
+                    segDurationSec = (86400 - depSec) + arrSec;
                     int elapsed = (effectiveNowSec >= depSec) ? (effectiveNowSec - depSec) : ((86400 - depSec) + effectiveNowSec);
-                    progress = (total == 0) ? 0.5 : (double) elapsed / total;
+                    progress = (segDurationSec == 0) ? 0.5 : (double) elapsed / segDurationSec;
                 }
             }
 
@@ -379,8 +478,26 @@ public class LiveRadarService {
                 double lat = s1.getLatitude() + (s2.getLatitude() - s1.getLatitude()) * progress;
                 double lng = s1.getLongitude() + (s2.getLongitude() - s1.getLongitude()) * progress;
 
+                double segDistKm = haversineKm(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
+                int estSpeedKmph = (segDurationSec > 60)
+                        ? (int) Math.min(130, Math.max(38, Math.round((segDistKm * 1.16) / (segDurationSec / 3600.0))))
+                        : 65;
+
                 Station crossingSt = findExactCrossingStation(lat, lng, s1);
                 double crossDist = Math.round(haversineKm(lat, lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
+                double distFromPrev = Math.round(haversineKm(lat, lng, s1.getLatitude(), s1.getLongitude()) * 10.0) / 10.0;
+
+                String opStatus;
+                if (distFromPrev <= 4.5 && isScheduledHalt(curr)) {
+                    opStatus = "Departed from " + s1.getName();
+                } else if (crossDist <= 2.5 && !isScheduledHalt(curr) && crossingSt.getCode().equals(s1.getCode())) {
+                    opStatus = "Crossed " + s1.getName();
+                } else if (crossDist <= 2.5) {
+                    opStatus = "Crossed " + crossingSt.getName();
+                } else {
+                    opStatus = "Passing Near " + crossingSt.getName();
+                }
+
                 String[] commSection = findCommercialSection(allStops, i, s1, s2);
 
                 LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
@@ -391,7 +508,7 @@ public class LiveRadarService {
                 dto.crossingStationCode = crossingSt.getCode();
                 dto.crossingStationName = crossingSt.getName();
                 dto.crossingDistanceKm = crossDist;
-                dto.crossingStatus = (crossDist <= 1.5) ? "Crossing Now" : "Passing Near";
+                dto.crossingStatus = opStatus;
                 dto.nearestStationCode = crossingSt.getCode();
                 dto.nearestStationName = crossingSt.getName();
                 dto.distanceKm = crossDist;
@@ -402,9 +519,9 @@ public class LiveRadarService {
                 dto.lastDeparture = commSection[4];
                 dto.nextArrival = commSection[5];
                 dto.delayMinutes = delayMins;
-                dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Schedule";
+                dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
                 dto.onboardCount = 0;
-                dto.speedKmph = 0;
+                dto.speedKmph = estSpeedKmph;
                 return dto;
             }
         }
@@ -425,10 +542,22 @@ public class LiveRadarService {
             }
         }
 
-        Station closestSt = stationCache.get(allStops.get(closestIdx).getStationCode());
+        TrainSchedule closestSchedule = allStops.get(closestIdx);
+        Station closestSt = stationCache.get(closestSchedule.getStationCode());
         Station crossingSt = findExactCrossingStation(crowd.lat, crowd.lng, closestSt);
         double crossDist = Math.round(haversineKm(crowd.lat, crowd.lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
         String[] commSection = findCommercialSection(allStops, closestIdx, closestSt, closestSt);
+
+        String status;
+        if (crowd.avgSpeedKmph <= 4 && crossDist <= 0.8) {
+            status = "Standing at " + crossingSt.getName();
+        } else if (crossDist <= 3.5 && isScheduledHalt(closestSchedule)) {
+            status = "Departed from " + crossingSt.getName();
+        } else if (crossDist <= 2.5) {
+            status = "Crossed " + crossingSt.getName();
+        } else {
+            status = "Passing Near " + crossingSt.getName();
+        }
 
         LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
         dto.trainNumber = trainNumber;
@@ -438,7 +567,7 @@ public class LiveRadarService {
         dto.crossingStationCode = crossingSt.getCode();
         dto.crossingStationName = crossingSt.getName();
         dto.crossingDistanceKm = crossDist;
-        dto.crossingStatus = (crossDist <= 1.2) ? "Crossing Now (Live GPS)" : "Near Station (Live GPS)";
+        dto.crossingStatus = status;
         dto.nearestStationCode = crossingSt.getCode();
         dto.nearestStationName = crossingSt.getName();
         dto.distanceKm = crossDist;

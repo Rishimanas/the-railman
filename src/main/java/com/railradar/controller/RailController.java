@@ -232,4 +232,9 @@ public class RailController {
         radarService.setTrainCancelledToday(trainNo, cancelled);
         return Map.of("trainNumber", trainNo, "cancelled", cancelled);
     }
+
+    @GetMapping("/radar/overtakes")
+    public List<LiveRadarService.OvertakeEvent> getRecentOvertakes() {
+        return radarService.getRecentOvertakes();
+    }
 }

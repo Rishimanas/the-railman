@@ -441,6 +441,14 @@
 </head>
 <body>
 
+  <div id="overtakeToast" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2500;background:linear-gradient(135deg,rgba(15,23,42,0.97),rgba(30,41,59,0.97));border:1px solid #f59e0b;color:#fef3c7;padding:10px 16px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,0.65);font-size:12px;max-width:92vw;align-items:center;gap:10px;">
+    <span style="font-size:16px;">🔥</span>
+    <div>
+      <div style="font-weight:800;color:#fbbf24;font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;">Railfan Community Overtake Alert</div>
+      <div id="overtakeMsg" style="font-weight:600;color:#ffffff;margin-top:1px;"></div>
+    </div>
+    <button onclick="document.getElementById('overtakeToast').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer;padding:0 4px;">✕</button>
+  </div>
   <div id="map"></div>
 
   <!-- Top-Right Clean Map Switcher -->
@@ -696,24 +704,38 @@
       const stName = t.crossingStationName || t.nearestStationName || 'En Route';
       const stCode = t.crossingStationCode || t.nearestStationCode || '';
       const dist = (t.crossingDistanceKm !== undefined && t.crossingDistanceKm !== null) ? t.crossingDistanceKm : (t.distanceKm || 0);
-      const status = t.crossingStatus || (dist <= 1.5 ? 'Crossing Now' : 'Passing Near');
-      const delayBadge = t.delayMinutes > 0
-        ? `<span style="color:#fca5a5;font-weight:700;">+${t.delayMinutes}m Late</span>`
-        : `<span style="color:#4ade80;font-weight:700;">On Time</span>`;
+      const rawStatus = t.crossingStatus || `Passing Near ${stName}`;
+      const isStanding = rawStatus.startsWith('Standing at');
+      const isDeparted = rawStatus.startsWith('Departed from');
+      const isCrossed = rawStatus.startsWith('Crossed');
+
+      const statusColor = isStanding ? '#facc15' : (isDeparted ? '#4ade80' : (isCrossed ? '#38bdf8' : '#e2e8f0'));
+      const statusIcon = isStanding ? '🛑' : (isDeparted ? '🟢' : (isCrossed ? '⚡' : '📍'));
+      const speedVal = isStanding ? 0 : (t.speedKmph || 68);
+
+      const delayText = t.delayMinutes > 0
+        ? `<span style="background:rgba(239,68,68,0.22);color:#fca5a5;padding:2px 7px;border-radius:999px;font-weight:700;">+${t.delayMinutes}m Late</span>`
+        : `<span style="background:rgba(34,197,94,0.22);color:#4ade80;padding:2px 7px;border-radius:999px;font-weight:700;">On Time</span>`;
+
+      const distLine = isStanding
+        ? `<span style="color:#facc15;font-weight:700;">At Platform (0 km)</span>`
+        : `<span style="color:#facc15;font-weight:700;">${dist} km</span> from ${stCode || stName}`;
 
       return `
-        <div style="font-weight:800;font-size:13px;color:#38bdf8;margin-bottom:4px;">
-          ${t.trainNumber} • ${t.trainName || 'Express'}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
+          <div style="font-weight:800;font-size:13px;color:#38bdf8;">${t.trainNumber} • ${t.trainName || 'Express'}</div>
+          ${delayText}
         </div>
-        <div style="color:#e2e8f0;margin-bottom:3px;">
-          📍 <b>Present Location:</b> ${status} <b>${stName}</b> ${stCode ? '(' + stCode + ')' : ''}
+        <div style="color:${statusColor};font-weight:700;font-size:12.5px;margin-bottom:4px;">
+          ${statusIcon} ${rawStatus} ${stCode && !rawStatus.includes('(' + stCode + ')') ? '(' + stCode + ')' : ''}
         </div>
-        <div style="color:#cbd5e1;margin-bottom:4px;">
-          📏 <b>Distance to Station:</b> <span style="color:#facc15;font-weight:700;">${dist} km</span> (all stations)
+        <div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:11.5px;margin-bottom:5px;">
+          <span>📏 ${distLine}</span>
+          <span>🚀 <b style="color:#38bdf8;">${speedVal} km/h</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(148,163,184,0.2);padding-top:4px;font-size:11px;color:#94a3b8;">
-          <span>${t.sectionFromCode || ''} → ${t.sectionToCode || ''}</span>
-          ${delayBadge}
+          <span>Section: <b>${t.sectionFromCode || ''} → ${t.sectionToCode || ''}</b></span>
+          <span>Tap for Route</span>
         </div>
       `;
     }
@@ -1009,6 +1031,23 @@
         }
       } catch (e) {}
     }
+    let lastShownOvertakeId = '';
+    async function pollRailfanOvertakes() {
+      try {
+        const res = await fetch('/api/radar/overtakes');
+        if (!res.ok) return;
+        const events = await res.json();
+        if (events && events.length > 0 && events[0].id !== lastShownOvertakeId) {
+          lastShownOvertakeId = events[0].id;
+          const toast = document.getElementById('overtakeToast');
+          document.getElementById('overtakeMsg').textContent = events[0].message;
+          toast.style.display = 'flex';
+          setTimeout(() => { toast.style.display = 'none'; }, 14000);
+        }
+      } catch (e) {}
+    }
+    setInterval(pollRailfanOvertakes, 15000);
+    setTimeout(pollRailfanOvertakes, 4000);
   </script>
 </body>
 </html>
