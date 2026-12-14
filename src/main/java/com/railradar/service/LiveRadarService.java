@@ -218,49 +218,77 @@ public class LiveRadarService {
         return liveList;
     }
 
-    private void detectOvertakesInViewport(List<LiveTrainPositionDTO> liveList) {
+        private void detectOvertakesInViewport(List<LiveTrainPositionDTO> liveList) {
         if (liveList.size() < 2) return;
         long nowMs = System.currentTimeMillis();
         String timeStr = LocalTime.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("hh:mm a"));
 
         for (int i = 0; i < liveList.size(); i++) {
             LiveTrainPositionDTO fast = liveList.get(i);
-            if (fast.speedKmph < 45) continue;
+            if (fast.speedKmph < 55) continue;
 
             for (int j = 0; j < liveList.size(); j++) {
                 if (i == j) continue;
                 LiveTrainPositionDTO slow = liveList.get(j);
-                if (fast.speedKmph - slow.speedKmph < 25) continue;
+                boolean slowOnLoopOrHalted = slow.speedKmph <= 15 || (slow.crossingStatus != null && slow.crossingStatus.startsWith("Standing at"));
+                if (!slowOnLoopOrHalted && (fast.speedKmph - slow.speedKmph < 28)) continue;
+
+                boolean sameCorridor = (fast.sectionToCode != null && fast.sectionToCode.equals(slow.sectionToCode))
+                        || (fast.crossingStationCode != null && fast.crossingStationCode.equals(slow.crossingStationCode));
+                if (!sameCorridor) continue;
 
                 double dist = haversineKm(fast.lat, fast.lng, slow.lat, slow.lng);
+                String stLabel = (slow.crossingStationName != null ? slow.crossingStationName : "Station")
+                        + (slow.crossingStationCode != null ? " (" + slow.crossingStationCode + ")" : "");
+
+                if (slowOnLoopOrHalted && dist > 2.2 && dist <= 14.0) {
+                    String preKey = "PRE_" + fast.trainNumber + "_" + slow.trainNumber + "_" + slow.crossingStationCode;
+                    Long lastPre = overtakeCooldown.get(preKey);
+                    if (lastPre == null || (nowMs - lastPre) > 35 * 60 * 1000L) {
+                        overtakeCooldown.put(preKey, nowMs);
+                        OvertakeEvent ev = new OvertakeEvent();
+                        ev.id = preKey + "_" + nowMs;
+                        ev.stationCode = slow.crossingStationCode;
+                        ev.stationName = slow.crossingStationName;
+                        ev.lat = slow.lat;
+                        ev.lng = slow.lng;
+                        ev.timeIst = timeStr;
+                        ev.timestampMs = nowMs;
+                        ev.message = "[UPCOMING OVERTAKE] " + slow.trainNumber + " (" + slow.trainName + ") on loop/halt at "
+                                + stLabel + " — " + fast.trainNumber + " (" + fast.trainName + ") approaching (" + (Math.round(dist * 10.0) / 10.0) + " km away) to overtake!";
+                        recordOvertakeEvent(ev);
+                    }
+                }
+
                 if (dist <= 2.2) {
-                    String pairKey = fast.trainNumber + "_OVER_" + slow.trainNumber;
+                    String pairKey = "CONF_" + fast.trainNumber + "_OVER_" + slow.trainNumber;
                     Long lastFired = overtakeCooldown.get(pairKey);
-                    if (lastFired == null || (nowMs - lastFired) > 30 * 60 * 1000L) {
+                    if (lastFired == null || (nowMs - lastFired) > 35 * 60 * 1000L) {
                         overtakeCooldown.put(pairKey, nowMs);
-                        String stLabel = (fast.crossingStationName != null ? fast.crossingStationName : "Section")
-                                + (fast.crossingStationCode != null ? " (" + fast.crossingStationCode + ")" : "");
                         OvertakeEvent ev = new OvertakeEvent();
                         ev.id = pairKey + "_" + nowMs;
-                        ev.stationCode = fast.crossingStationCode;
-                        ev.stationName = fast.crossingStationName;
-                        ev.lat = fast.lat;
-                        ev.lng = fast.lng;
+                        ev.stationCode = slow.crossingStationCode;
+                        ev.stationName = slow.crossingStationName;
+                        ev.lat = slow.lat;
+                        ev.lng = slow.lng;
                         ev.timeIst = timeStr;
                         ev.timestampMs = nowMs;
                         ev.message = fast.trainNumber + " (" + fast.trainName + ") overtakes "
                                 + slow.trainNumber + " (" + slow.trainName + ") at " + stLabel;
-                        recentOvertakes.add(0, ev);
-                        while (recentOvertakes.size() > 200) {
-                            recentOvertakes.remove(recentOvertakes.size() - 1);
-                        }
-                        saveOvertakesToDisk();
+                        recordOvertakeEvent(ev);
                     }
                 }
             }
         }
     }
 
+    private void recordOvertakeEvent(OvertakeEvent ev) {
+        recentOvertakes.add(0, ev);
+        while (recentOvertakes.size() > 300) {
+            recentOvertakes.remove(recentOvertakes.size() - 1);
+        }
+        saveOvertakesToDisk();
+    }
     public LiveTrainPositionDTO getSingleTrainLivePosition(String trainNumber) {
         ensureCaches();
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
@@ -685,5 +713,29 @@ public class LiveRadarService {
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
+        ensureCaches();
+        if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
+        String q = query.trim().toUpperCase();
+        java.util.List<java.util.Map<String, Object>> matches = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, java.util.List<TrainSchedule>> entry : scheduleCache.entrySet()) {
+            java.util.List<TrainSchedule> stops = entry.getValue();
+            if (stops == null || stops.isEmpty()) continue;
+            String tNo = entry.getKey();
+            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
+            if (tNo.contains(q) || tName.toUpperCase().contains(q)) {
+                String src = stops.get(0).getStationCode();
+                String dst = stops.get(stops.size() - 1).getStationCode();
+                matches.add(java.util.Map.of(
+                    "trainNumber", tNo,
+                    "trainName", tName,
+                    "route", src + " -> " + dst
+                ));
+                if (matches.size() >= 12) break;
+            }
+        }
+        return matches;
     }
 }

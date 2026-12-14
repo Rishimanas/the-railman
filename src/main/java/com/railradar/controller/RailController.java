@@ -236,5 +236,11 @@ public class RailController {
     @GetMapping("/radar/overtakes")
     public List<LiveRadarService.OvertakeEvent> getRecentOvertakes() {
         return radarService.getRecentOvertakes();
+
+    }
+
+    @GetMapping("/trains/search")
+    public java.util.List<java.util.Map<String, Object>> searchTrains(@RequestParam String q) {
+        return radarService.searchTrainsByQuery(q);
     }
 }

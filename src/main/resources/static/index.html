@@ -519,7 +519,7 @@
       <div class="bottom-title" id="statusTitle">The Railman • Live Radar</div>
       <span class="delay-chip" id="delayChip">On Time</span>
     </div>
-    <div class="bottom-sub" id="statusSub">Search by Source & Destination or click any moving train pill on the map.</div>
+    <div class="bottom-sub" id="statusSub">Search any Train No / Name above or tap a live train pill on the map.</div>
     <div class="bottom-controls" id="bottomControls">
       <select class="select-alarm" id="wakeupSelect" onchange="setWakeupAlarm()">
         <option value="">Set Station Wake-Up Alert...</option>
@@ -531,7 +531,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
   <script>
-    const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([20.45, 85.85], 7);
+    const map = L.map('map', { preferCanvas: true, fadeAnimation: false, markerZoomAnimation: false, zoomControl: false, preferCanvas: true }).setView([20.45, 85.85], 7);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     const tileLayers = {
@@ -1085,6 +1085,65 @@
         listEl.innerHTML = '<div style="color:#fca5a5;">Could not load overtake history.</div>';
       }
     }
+    let suggestTimer = null;
+    function handleTrainAutocomplete(val) {
+      clearTimeout(suggestTimer);
+      const box = document.getElementById('trainSuggestList');
+      if (!val || val.trim().length < 2) {
+        box.style.display = 'none';
+        return;
+      }
+      suggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/trains/search?q=' + encodeURIComponent(val.trim()));
+          const list = await res.json();
+          if (!list || list.length === 0) {
+            box.style.display = 'none';
+            return;
+          }
+          box.innerHTML = list.map(item => `
+            <div onclick="selectSuggestedTrain('${item.trainNumber}')"
+                 style="padding:8px 11px;border-bottom:1px solid #1e293b;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e2e8f0;">
+              <span><b style="color:#38bdf8;">${item.trainNumber}</b> • ${item.trainName}</span>
+              <span style="font-size:10.5px;color:#94a3b8;">${item.route}</span>
+            </div>
+          `).join('');
+          box.style.display = 'block';
+        } catch (e) {}
+      }, 180);
+    }
+
+    function selectSuggestedTrain(tNo) {
+      document.getElementById('trainInput').value = tNo;
+      document.getElementById('trainSuggestList').style.display = 'none';
+      searchSingleTrain();
+    }
+
+    // 120fps Hardware-Synced Animation Loop (runs at display refresh rate, auto-pauses during drag/zoom)
+    let lastRafFrame = 0;
+    function animateRadar120Fps(now) {
+      if (!isMapInteracting && !document.hidden && (now - lastRafFrame) >= 16) {
+        lastRafFrame = now;
+        const nowTs = Date.now();
+        Object.keys(activeRadarMarkers).forEach(tNo => {
+          const t = liveTrainCache[tNo];
+          const vec = trainMotionVectors[tNo];
+          const marker = activeRadarMarkers[tNo];
+          if (t && vec && marker && t._ts) {
+            const elapsed = Math.min(20, (nowTs - t._ts) / 1000.0);
+            marker.setLatLng([t.lat + vec.dLat * elapsed, t.lng + vec.dLng * elapsed]);
+          }
+        });
+        if (activeTrainNo && selectedTrainMarker && liveTrainCache[activeTrainNo] && trainMotionVectors[activeTrainNo]) {
+          const t = liveTrainCache[activeTrainNo];
+          const vec = trainMotionVectors[activeTrainNo];
+          const elapsed = Math.min(20, (nowTs - t._ts) / 1000.0);
+          selectedTrainMarker.setLatLng([t.lat + vec.dLat * elapsed, t.lng + vec.dLng * elapsed]);
+        }
+      }
+      requestAnimationFrame(animateRadar120Fps);
+    }
+    requestAnimationFrame(animateRadar120Fps);
   </script>
 </body>
 </html>
