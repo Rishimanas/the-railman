@@ -18,6 +18,17 @@ import java.util.stream.Collectors;
 @Service
 public class LiveRadarService {
 
+    public static class DirectTrainItem {
+        public String trainNumber;
+        public String trainName;
+        public String fromCode;
+        public String toCode;
+        public String fromDeparture;
+        public String toArrival;
+        public boolean isLiveNow;
+        public boolean exactStationMatch;
+    }
+
     private final StationRepository stationRepo;
     private final TrainScheduleRepository scheduleRepo;
     private final CrowdGpsService crowdGpsService;
@@ -113,7 +124,7 @@ public class LiveRadarService {
         return calculateTrainPosition(trainNumber, nowIst.toSecondOfDay());
     }
 
-    public List> findDirectTrainsBetween(String rawFrom, String rawTo) {
+    public List<DirectTrainItem> findDirectTrainsBetween(String rawFrom, String rawTo) {
         ensureCaches();
         String fromCode = extractStationCode(rawFrom);
         String toCode = extractStationCode(rawTo);
@@ -130,7 +141,7 @@ public class LiveRadarService {
 
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
         int nowSec = nowIst.toSecondOfDay();
-        List> results = new ArrayList<>();
+        List<DirectTrainItem> results = new ArrayList<>();
 
         for (String trainNo : candidateTrains) {
             List<TrainSchedule> stops = scheduleCache.get(trainNo);
@@ -150,32 +161,28 @@ public class LiveRadarService {
             }
 
             if (matchedFrom != null && matchedTo != null) {
-                boolean exactMatch = matchedFrom.getStationCode().equals(fromCode) && matchedTo.getStationCode().equals(toCode);
                 LiveTrainPositionDTO live = calculateTrainPosition(trainNo, nowSec);
-
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("trainNumber", trainNo);
-                item.put("trainName", matchedFrom.getTrainName());
-                item.put("fromCode", matchedFrom.getStationCode());
-                item.put("toCode", matchedTo.getStationCode());
-                item.put("fromDeparture", matchedFrom.getDepartureTime() != null && !matchedFrom.getDepartureTime().equalsIgnoreCase("None")
-                        ? matchedFrom.getDepartureTime() : matchedFrom.getArrivalTime());
-                item.put("toArrival", matchedTo.getArrivalTime() != null && !matchedTo.getArrivalTime().equalsIgnoreCase("None")
-                        ? matchedTo.getArrivalTime() : matchedTo.getDepartureTime());
-                item.put("isLiveNow", live != null);
-                item.put("exactStationMatch", exactMatch);
+                DirectTrainItem item = new DirectTrainItem();
+                item.trainNumber = trainNo;
+                item.trainName = matchedFrom.getTrainName();
+                item.fromCode = matchedFrom.getStationCode();
+                item.toCode = matchedTo.getStationCode();
+                item.fromDeparture = (matchedFrom.getDepartureTime() != null && !matchedFrom.getDepartureTime().equalsIgnoreCase("None"))
+                        ? matchedFrom.getDepartureTime() : matchedFrom.getArrivalTime();
+                item.toArrival = (matchedTo.getArrivalTime() != null && !matchedTo.getArrivalTime().equalsIgnoreCase("None"))
+                        ? matchedTo.getArrivalTime() : matchedTo.getDepartureTime();
+                item.isLiveNow = (live != null);
+                item.exactStationMatch = matchedFrom.getStationCode().equals(fromCode) && matchedTo.getStationCode().equals(toCode);
                 results.add(item);
             }
         }
 
         results.sort((a, b) -> {
-            boolean aExact = Boolean.TRUE.equals(a.get("exactStationMatch"));
-            boolean bExact = Boolean.TRUE.equals(b.get("exactStationMatch"));
-            if (aExact != bExact) return aExact ? -1 : 1;
-            boolean aLive = Boolean.TRUE.equals(a.get("isLiveNow"));
-            boolean bLive = Boolean.TRUE.equals(b.get("isLiveNow"));
-            if (aLive != bLive) return aLive ? -1 : 1;
-            return String.valueOf(a.get("fromDeparture")).compareTo(String.valueOf(b.get("fromDeparture")));
+            if (a.exactStationMatch != b.exactStationMatch) return a.exactStationMatch ? -1 : 1;
+            if (a.isLiveNow != b.isLiveNow) return a.isLiveNow ? -1 : 1;
+            String d1 = a.fromDeparture != null ? a.fromDeparture : "";
+            String d2 = b.fromDeparture != null ? b.fromDeparture : "";
+            return d1.compareTo(d2);
         });
 
         return results;
