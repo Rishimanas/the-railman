@@ -449,6 +449,17 @@
     </div>
     <button onclick="document.getElementById('overtakeToast').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer;padding:0 4px;">✕</button>
   </div>
+  <div id="overtakeModal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,0.78);align-items:center;justify-content:center;padding:14px;">
+    <div style="background:#0f172a;border:1px solid #334155;border-radius:14px;width:100%;max-width:440px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.75);">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 15px;border-bottom:1px solid #1e293b;">
+        <div style="font-weight:800;color:#fbbf24;font-size:13.5px;">🔥 Railfan Community Overtake Log</div>
+        <button onclick="document.getElementById('overtakeModal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:17px;cursor:pointer;">✕</button>
+      </div>
+      <div id="overtakeList" style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:12px;color:#e2e8f0;">
+        Loading overtakes...
+      </div>
+    </div>
+  </div>
   <div id="map"></div>
 
   <!-- Top-Right Clean Map Switcher -->
@@ -489,7 +500,7 @@
     </div>
 
     <!-- Search Train No -->
-    <div id="formTrain" class="hidden">
+    <div id="formTrain" >
       <div class="input-wrap">
         <input type="text" id="trainNumberInput" class="input-field" placeholder="Enter Train No (e.g. 18045, 20835, 12842)..." />
       </div>
@@ -1048,6 +1059,32 @@
     }
     setInterval(pollRailfanOvertakes, 15000);
     setTimeout(pollRailfanOvertakes, 4000);
+    async function openOvertakeFeed() {
+      const modal = document.getElementById('overtakeModal');
+      const listEl = document.getElementById('overtakeList');
+      modal.style.display = 'flex';
+      listEl.innerHTML = '<div style="color:#94a3b8;">Fetching community overtake log...</div>';
+      try {
+        const res = await fetch('/api/radar/overtakes');
+        const events = await res.json();
+        if (!events || events.length === 0) {
+          listEl.innerHTML = '<div style="color:#94a3b8;padding:10px 0;">Abhi tak koi overtake record nahi hua hai. Jaise hi koi fast train kisi slow/standing train ko cross karegi, yahan automatically save ho jayega!</div>';
+          return;
+        }
+        listEl.innerHTML = events.map(ev => `
+          <div onclick="document.getElementById('overtakeModal').style.display='none'; map.setView([${ev.lat}, ${ev.lng}], 12);"
+               style="background:#1e293b;border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:9px 11px;cursor:pointer;">
+            <div style="font-weight:700;color:#fef3c7;margin-bottom:3px;">🚆 ${ev.message}</div>
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;">
+              <span>🕒 ${ev.timeIst || 'Live'} IST</span>
+              <span style="color:#38bdf8;">Tap to jump to station →</span>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        listEl.innerHTML = '<div style="color:#fca5a5;">Could not load overtake history.</div>';
+      }
+    }
   </script>
 </body>
 </html>

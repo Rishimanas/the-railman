@@ -57,6 +57,26 @@ public class LiveRadarService {
     private final Set<String> cancelledToday = new CopyOnWriteArraySet<>(Set.of("22839", "20839"));
     private final List<OvertakeEvent> recentOvertakes = new CopyOnWriteArrayList<>();
     private final Map<String, Long> overtakeCooldown = new ConcurrentHashMap<>();
+    private final com.fasterxml.jackson.databind.ObjectMapper overtakeMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    @jakarta.annotation.PostConstruct
+    public void initOvertakeStore() {
+        try {
+            File f = new File("data/overtakes.json");
+            if (f.exists()) {
+                OvertakeEvent[] saved = overtakeMapper.readValue(f, OvertakeEvent[].class);
+                recentOvertakes.addAll(Arrays.asList(saved));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private synchronized void saveOvertakesToDisk() {
+        try {
+            File dir = new File("data");
+            if (!dir.exists()) dir.mkdirs();
+            overtakeMapper.writeValue(new File("data/overtakes.json"), recentOvertakes);
+        } catch (Exception ignored) {}
+    }
 
     public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
         this.stationRepo = stationRepo;
@@ -74,8 +94,6 @@ public class LiveRadarService {
     }
 
     public List<OvertakeEvent> getRecentOvertakes() {
-        long cutoff = System.currentTimeMillis() - (45 * 60 * 1000L);
-        recentOvertakes.removeIf(e -> e.timestampMs < cutoff);
         return recentOvertakes;
     }
 
@@ -233,9 +251,10 @@ public class LiveRadarService {
                         ev.message = fast.trainNumber + " (" + fast.trainName + ") overtakes "
                                 + slow.trainNumber + " (" + slow.trainName + ") at " + stLabel;
                         recentOvertakes.add(0, ev);
-                        if (recentOvertakes.size() > 15) {
+                        while (recentOvertakes.size() > 200) {
                             recentOvertakes.remove(recentOvertakes.size() - 1);
                         }
+                        saveOvertakesToDisk();
                     }
                 }
             }
