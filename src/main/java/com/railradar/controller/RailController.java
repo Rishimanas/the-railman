@@ -226,20 +226,4 @@ public class RailController {
         }
         return new PingResponseDTO(true, "On-board GPS accepted", radarService.getSingleTrainLivePosition(trainNumber));
     }
-
-    @PostMapping("/trains/{trainNo}/cancel")
-    public Map<String, Object> toggleCancelled(@PathVariable String trainNo, @RequestParam(defaultValue = "true") boolean cancelled) {
-        radarService.setTrainCancelledToday(trainNo, cancelled);
-        return Map.of("trainNumber", trainNo, "cancelled", cancelled);
-    }
-
-    @GetMapping("/radar/overtakes")
-    public java.util.List<LiveRadarService.OvertakeEvent> getRecentOvertakes() {
-        return radarService.getRecentOvertakes();
-    }
-
-    @GetMapping("/trains/search")
-    public java.util.List<java.util.Map<String, Object>> searchTrains(@RequestParam String q) {
-        return radarService.searchTrainsByQuery(q);
-    }
 }

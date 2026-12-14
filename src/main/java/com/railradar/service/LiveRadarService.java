@@ -1,8 +1,5 @@
 package com.railradar.service;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.railradar.model.LiveTrainPositionDTO;
 import com.railradar.model.Station;
 import com.railradar.model.TrainSchedule;
@@ -10,14 +7,12 @@ import com.railradar.repository.StationRepository;
 import com.railradar.repository.TrainScheduleRepository;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,7 +36,7 @@ public class LiveRadarService {
     private final Map<String, List<TrainSchedule>> scheduleCache = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> stationToTrainsCache = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
-    private final Set<String> cancelledToday = new CopyOnWriteArraySet<>(Set.of("22839", "20839"));
+    private volatile long lastCacheCount = -1;
 
     public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
         this.stationRepo = stationRepo;
@@ -53,97 +48,35 @@ public class LiveRadarService {
         liveDelayCache.put(trainNumber, delayMinutes);
     }
 
-    public void setTrainCancelledToday(String trainNumber, boolean cancelled) {
-        if (cancelled) cancelledToday.add(trainNumber.trim());
-        else cancelledToday.remove(trainNumber.trim());
-    }
-
     private void ensureCaches() {
         if (stationCache.isEmpty()) {
             stationRepo.findAll().forEach(s -> stationCache.put(s.getCode(), s));
         }
-        if (scheduleCache.isEmpty()) {
+        long currentCount = scheduleRepo.count();
+        if (currentCount > 0 && currentCount != lastCacheCount) {
             synchronized (this) {
-                if (scheduleCache.isEmpty()) {
-                    loadFromSchedulesJson();
-                }
-            }
-        }
-    }
-
-    private void loadFromSchedulesJson() {
-        File file = new File("data/schedules.json");
-        if (!file.exists()) {
-            System.out.println("[RADAR CACHE] data/schedules.json not found!");
-            return;
-        }
-        try (JsonParser parser = new JsonFactory().createParser(file)) {
-            if (parser.nextToken() != JsonToken.START_ARRAY) return;
-
-            Map<String, List<TrainSchedule>> tempSched = new HashMap<>(13000);
-            Map<String, Set<String>> tempStTrains = new HashMap<>(9500);
-            Map<String, String> internPool = new HashMap<>(25000);
-            int seqCounter = 0;
-            String lastTrain = "";
-
-            while (parser.nextToken() == JsonToken.START_OBJECT) {
-                String trainNo = "";
-                String trainName = "";
-                String stationCode = "";
-                String arrival = "None";
-                String departure = "None";
-                String runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
-                int day = 1;
-
-                while (parser.nextToken() != JsonToken.END_OBJECT) {
-                    String field = parser.getCurrentName();
-                    parser.nextToken();
-                    if (field == null) continue;
-                    switch (field) {
-                        case "train_number" -> trainNo = parser.getValueAsString("");
-                        case "train_name" -> trainName = parser.getValueAsString("");
-                        case "station_code" -> stationCode = parser.getValueAsString("");
-                        case "arrival" -> arrival = parser.getValueAsString("None");
-                        case "departure" -> departure = parser.getValueAsString("None");
-                        case "day" -> day = parser.getValueAsInt(1);
-                        case "runs_on" -> runsOn = parser.getValueAsString("MON,TUE,WED,THU,FRI,SAT,SUN");
+                currentCount = scheduleRepo.count();
+                if (currentCount > 0 && currentCount != lastCacheCount) {
+                    Map<String, List<TrainSchedule>> tempSched = new HashMap<>(12000);
+                    Map<String, Set<String>> tempStTrains = new HashMap<>(9000);
+                    for (TrainSchedule ts : scheduleRepo.findAll()) {
+                        String tNo = ts.getTrainNumber();
+                        String sCode = ts.getStationCode();
+                        if (tNo == null || sCode == null) continue;
+                        tempSched.computeIfAbsent(tNo, k -> new ArrayList<>()).add(ts);
+                        tempStTrains.computeIfAbsent(sCode, k -> new HashSet<>()).add(tNo);
                     }
+                    for (List<TrainSchedule> stops : tempSched.values()) {
+                        stops.sort(Comparator.comparingInt(TrainSchedule::getStopSequence));
+                    }
+                    scheduleCache.clear();
+                    scheduleCache.putAll(tempSched);
+                    stationToTrainsCache.clear();
+                    stationToTrainsCache.putAll(tempStTrains);
+                    lastCacheCount = currentCount;
+                    System.out.println("[RADAR CACHE] Loaded " + scheduleCache.size() + " trains into fast RAM cache.");
                 }
-
-                if (trainNo.isEmpty() || stationCode.isEmpty()) continue;
-                if (!trainNo.equals(lastTrain)) {
-                    seqCounter = 1;
-                    lastTrain = trainNo;
-                } else {
-                    seqCounter++;
-                }
-
-                trainNo = internPool.computeIfAbsent(trainNo, k -> k);
-                trainName = internPool.computeIfAbsent(trainName, k -> k);
-                stationCode = internPool.computeIfAbsent(stationCode, k -> k);
-                arrival = internPool.computeIfAbsent(arrival, k -> k);
-                departure = internPool.computeIfAbsent(departure, k -> k);
-                runsOn = internPool.computeIfAbsent(runsOn, k -> k);
-
-                TrainSchedule ts = new TrainSchedule();
-                ts.setTrainNumber(trainNo);
-                ts.setTrainName(trainName);
-                ts.setStationCode(stationCode);
-                ts.setArrivalTime(arrival);
-                ts.setDepartureTime(departure);
-                ts.setDayCount(day);
-                ts.setStopSequence(seqCounter);
-                ts.setRunsOn(runsOn);
-
-                tempSched.computeIfAbsent(trainNo, k -> new ArrayList<>(24)).add(ts);
-                tempStTrains.computeIfAbsent(stationCode, k -> new HashSet<>(8)).add(trainNo);
             }
-
-            scheduleCache.putAll(tempSched);
-            stationToTrainsCache.putAll(tempStTrains);
-            System.out.println("[RADAR CACHE] Stream-loaded ALL " + scheduleCache.size() + " trains directly into RAM!");
-        } catch (Exception e) {
-            System.err.println("[RADAR CACHE ERROR] " + e.getMessage());
         }
     }
 
@@ -228,12 +161,10 @@ public class LiveRadarService {
             }
 
             if (matchedFrom != null && matchedTo != null) {
-                boolean isCanc = cancelledToday.contains(trainNo);
-                LiveTrainPositionDTO live = isCanc ? null : calculateTrainPosition(trainNo, nowSec);
-
+                LiveTrainPositionDTO live = calculateTrainPosition(trainNo, nowSec);
                 DirectTrainItem item = new DirectTrainItem();
                 item.trainNumber = trainNo;
-                item.trainName = isCanc ? (matchedFrom.getTrainName() + " [CANCELLED TODAY]") : matchedFrom.getTrainName();
+                item.trainName = matchedFrom.getTrainName();
                 item.fromCode = matchedFrom.getStationCode();
                 item.toCode = matchedTo.getStationCode();
                 item.fromDeparture = (matchedFrom.getDepartureTime() != null && !matchedFrom.getDepartureTime().equalsIgnoreCase("None"))
@@ -290,17 +221,25 @@ public class LiveRadarService {
         return Set.of(code);
     }
 
-    private boolean isTrainRunningToday(String trainNo, int stopDayCount, String scheduleRunsOn) {
-        if (cancelledToday.contains(trainNo)) return false;
-
+    private boolean isTrainRunningToday(String trainNo, int stopDayCount) {
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
         DayOfWeek originDay = originDate.getDayOfWeek();
         String shortDay = originDay.name().substring(0, 3);
 
-        String runDays = (scheduleRunsOn != null && !scheduleRunsOn.isBlank())
-                ? scheduleRunsOn.toUpperCase()
-                : "MON,TUE,WED,THU,FRI,SAT,SUN";
+        Map<String, String> knownWeekly = Map.ofEntries(
+            Map.entry("12245", "TUE,WED,FRI,SAT,SUN"),
+            Map.entry("12246", "MON,TUE,THU,FRI,SUN"),
+            Map.entry("22853", "TUE"),
+            Map.entry("18507", "MON,THU,FRI"),
+            Map.entry("12871", "MON,THU"),
+            Map.entry("22811", "WED,SUN"),
+            Map.entry("20817", "SAT"),
+            Map.entry("22823", "MON,TUE,THU,FRI"),
+            Map.entry("12277", "MON,TUE,WED,THU,FRI,SAT"),
+            Map.entry("12278", "MON,TUE,WED,THU,FRI,SAT")
+        );
+        String runDays = knownWeekly.getOrDefault(trainNo, "MON,TUE,WED,THU,FRI,SAT,SUN");
         return runDays.contains(shortDay);
     }
 
@@ -371,7 +310,7 @@ public class LiveRadarService {
             }
 
             if (inSegment) {
-                if (!isTrainRunningToday(trainNumber, curr.getDayCount(), curr.getRunsOn())) return null;
+                if (!isTrainRunningToday(trainNumber, curr.getDayCount())) return null;
                 Station s1 = stationCache.get(curr.getStationCode());
                 Station s2 = stationCache.get(next.getStationCode());
                 if (s1 == null || s2 == null) continue;
@@ -504,26 +443,13 @@ public class LiveRadarService {
     }
 
     private Integer parseTimeSeconds(String timeStr) {
-        if (timeStr == null) return null;
-        String t = timeStr.trim();
-        if (t.isEmpty() || t.equalsIgnoreCase("None") || t.equals("-")) return null;
+        if (timeStr == null || timeStr.equalsIgnoreCase("None") || !timeStr.contains(":")) return null;
         try {
-            if (t.contains(":")) {
-                String[] p = t.split(":");
-                int h = Integer.parseInt(p[0].trim());
-                int m = Integer.parseInt(p[1].trim());
-                int s = (p.length > 2) ? Integer.parseInt(p[2].trim()) : 0;
-                return h * 3600 + m * 60 + s;
-            }
-            String digits = t.replaceAll("[^0-9]", "");
-            if (digits.isEmpty()) return null;
-            int val = Integer.parseInt(digits);
-            int h = val / 100;
-            int m = val % 100;
-            if (h >= 0 && h <= 24 && m >= 0 && m < 60) {
-                return h * 3600 + m * 60;
-            }
-            return null;
+            String[] p = timeStr.trim().split(":");
+            int h = Integer.parseInt(p[0]);
+            int m = Integer.parseInt(p[1]);
+            int s = (p.length > 2) ? Integer.parseInt(p[2]) : 0;
+            return h * 3600 + m * 60 + s;
         } catch (Exception e) {
             return null;
         }
@@ -537,67 +463,5 @@ public class LiveRadarService {
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
-        ensureCaches();
-        if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
-        String q = query.trim().toUpperCase();
-        java.util.List<java.util.Map<String, Object>> matches = new java.util.ArrayList<>();
-        for (java.util.Map.Entry<String, java.util.List<TrainSchedule>> entry : scheduleCache.entrySet()) {
-            java.util.List<TrainSchedule> stops = entry.getValue();
-            if (stops == null || stops.isEmpty()) continue;
-            String tNo = entry.getKey();
-            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
-            if (tNo.contains(q) || tName.toUpperCase().contains(q)) {
-                String src = stops.get(0).getStationCode();
-                String dst = stops.get(stops.size() - 1).getStationCode();
-                java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
-                item.put("trainNumber", tNo);
-                item.put("trainName", tName);
-                item.put("route", src + " to " + dst);
-                matches.add(item);
-                if (matches.size() >= 15) break;
-            }
-        }
-        return matches;
-    }
-
-    public static class OvertakeEvent {
-        public String id;
-        public String message;
-        public String stationCode;
-        public String stationName;
-        public double lat;
-        public double lng;
-        public String timeIst;
-        public long timestampMs;
-    }
-
-    private final java.util.List<OvertakeEvent> recentOvertakes = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final java.util.Map<String, Long> overtakeCooldown = new java.util.concurrent.ConcurrentHashMap<>();
-    private final com.fasterxml.jackson.databind.ObjectMapper overtakeMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-
-    @jakarta.annotation.PostConstruct
-    public void initOvertakeStore() {
-        try {
-            java.io.File f = new java.io.File("data/overtakes.json");
-            if (f.exists()) {
-                OvertakeEvent[] saved = overtakeMapper.readValue(f, OvertakeEvent[].class);
-                recentOvertakes.addAll(java.util.Arrays.asList(saved));
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private synchronized void saveOvertakesToDisk() {
-        try {
-            java.io.File dir = new java.io.File("data");
-            if (!dir.exists()) dir.mkdirs();
-            overtakeMapper.writeValue(new java.io.File("data/overtakes.json"), recentOvertakes);
-        } catch (Exception ignored) {}
-    }
-
-    public java.util.List<OvertakeEvent> getRecentOvertakes() {
-        return recentOvertakes;
     }
 }
