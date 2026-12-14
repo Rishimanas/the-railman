@@ -110,9 +110,9 @@
   </div>
 
   <div class="map-toolbar">
-    <button type="button" id="btnStyleClean" class="map-tool-btn active" onclick="setBaseStyle('clean')">Clean</button>
+    <button type="button" id="btnStyleClean" class="map-tool-btn active" onclick="setBaseStyle('clean')">OSM Map</button>
     <button type="button" id="btnStyleDark" class="map-tool-btn" onclick="setBaseStyle('dark')">Night Radar</button>
-    <button type="button" id="btnStyleStreet" class="map-tool-btn" onclick="setBaseStyle('street')">Street</button>
+    <button type="button" id="btnStyleStreet" class="map-tool-btn" onclick="setBaseStyle('street')">Light Gray</button>
     <button type="button" id="btnStationsToggle" class="map-tool-btn active" onclick="toggleStationsMode()">Stations: Auto</button>
     <button type="button" id="btnOvertakeLog" class="map-tool-btn" style="border-color:#f59e0b;color:#fbbf24;" onclick="openOvertakeFeed()">🔥 Overtakes</button>
   </div>
@@ -171,14 +171,14 @@
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     const baseLayers = {
-      clean: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        attribution: 'Base © CARTO | Tracks © OpenRailwayMap', maxZoom: 18
+      clean: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors | Tracks © OpenRailwayMap', maxZoom: 19
       }),
-      dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: 'Base © CARTO | Tracks © OpenRailwayMap', maxZoom: 18
+      dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Base © Esri | Tracks © OpenRailwayMap', maxZoom: 16
       }),
-      street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: 'Base © OSM | Tracks © OpenRailwayMap', maxZoom: 18
+      street: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Base © Esri | Tracks © OpenRailwayMap', maxZoom: 16
       })
     };
     baseLayers.clean.addTo(map);

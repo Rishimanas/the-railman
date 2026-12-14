@@ -418,36 +418,148 @@ public class LiveRadarService {
 
         int delayMins = liveDelayCache.getOrDefault(trainNumber, 0);
         int effectiveNowSec = (nowSec - (delayMins * 60) + 86400) % 86400;
-
         int n = allStops.size();
 
-        // 1. Check if train is currently STANDING at a scheduled halt (between arrival and departure)
+        // Build continuous multi-day timeline in seconds from Day 1 00:00
+        Long[] absArr = new Long[n];
+        Long[] absDep = new Long[n];
+        long prevTime = -1;
+        int inferredDayOffset = 0;
+
         for (int i = 0; i < n; i++) {
             TrainSchedule st = allStops.get(i);
-            Integer arrSec = parseTimeSeconds(st.getArrivalTime());
-            Integer depSec = parseTimeSeconds(st.getDepartureTime());
-            if (arrSec != null && depSec != null && !arrSec.equals(depSec)) {
-                boolean atPlatform = (depSec >= arrSec)
-                        ? (effectiveNowSec >= arrSec && effectiveNowSec <= depSec)
-                        : (effectiveNowSec >= arrSec || effectiveNowSec <= depSec);
-                if (atPlatform) {
-                    if (!isTrainRunningToday(trainNumber, st.getDayCount(), st.getRunsOn())) return null;
-                    Station platformSt = stationCache.get(st.getStationCode());
-                    if (platformSt == null) continue;
+            int dayIdx = Math.max(0, st.getDayCount() - 1);
+            Integer aSec = parseTimeSeconds(st.getArrivalTime());
+            Integer dSec = parseTimeSeconds(st.getDepartureTime());
 
-                    String[] commSection = findCommercialSection(allStops, i, platformSt, platformSt);
+            if (aSec != null) {
+                long candidate = dayIdx * 86400L + aSec;
+                while (prevTime != -1 && candidate < prevTime) candidate += 86400L;
+                absArr[i] = candidate;
+                prevTime = candidate;
+            }
+            if (dSec != null) {
+                long candidate = Math.max(dayIdx, inferredDayOffset) * 86400L + dSec;
+                while (prevTime != -1 && candidate < prevTime) candidate += 86400L;
+                absDep[i] = candidate;
+                prevTime = candidate;
+            }
+            if (prevTime != -1) {
+                inferredDayOffset = (int) (prevTime / 86400L);
+            }
+        }
+
+        // Fill missing intermediate pass-through times linearly
+        Long[] anchor = new Long[n];
+        for (int i = 0; i < n; i++) anchor[i] = (absDep[i] != null) ? absDep[i] : absArr[i];
+        int lastKnown = -1;
+        for (int i = 0; i < n; i++) {
+            if (anchor[i] != null) {
+                if (lastKnown != -1 && i - lastKnown > 1) {
+                    long startT = anchor[lastKnown];
+                    long span = anchor[i] - startT;
+                    int steps = i - lastKnown;
+                    for (int k = 1; k < steps; k++) {
+                        anchor[lastKnown + k] = startT + (span * k) / steps;
+                    }
+                }
+                lastKnown = i;
+            }
+        }
+
+        int maxJourneyDays = Math.min(5, (int) ((prevTime > 0 ? prevTime : 86400L) / 86400L) + 1);
+
+        // Check each possible origin-day instance of this train (Day 1 = started today, Day 2 = started yesterday, etc.)
+        for (int dOffset = 0; dOffset < maxJourneyDays; dOffset++) {
+            long queryTimelineSec = dOffset * 86400L + effectiveNowSec;
+            if (!isTrainRunningToday(trainNumber, dOffset + 1, allStops.get(0).getRunsOn())) continue;
+
+            // 1. Check if train is currently STANDING at a scheduled halt
+            for (int i = 0; i < n; i++) {
+                if (absArr[i] != null && absDep[i] != null && absDep[i] > absArr[i]) {
+                    if (queryTimelineSec >= absArr[i] && queryTimelineSec <= absDep[i]) {
+                        TrainSchedule st = allStops.get(i);
+                        Station platformSt = stationCache.get(st.getStationCode());
+                        if (platformSt == null) continue;
+
+                        String[] commSection = findCommercialSection(allStops, i, platformSt, platformSt);
+                        LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
+                        dto.trainNumber = st.getTrainNumber();
+                        dto.trainName = st.getTrainName();
+                        dto.lat = platformSt.getLatitude();
+                        dto.lng = platformSt.getLongitude();
+                        dto.crossingStationCode = platformSt.getCode();
+                        dto.crossingStationName = platformSt.getName();
+                        dto.crossingDistanceKm = 0.0;
+                        dto.crossingStatus = "Standing at " + platformSt.getName();
+                        dto.nearestStationCode = platformSt.getCode();
+                        dto.nearestStationName = platformSt.getName();
+                        dto.distanceKm = 0.0;
+                        dto.sectionFromCode = commSection[0];
+                        dto.sectionFromName = commSection[1];
+                        dto.sectionToCode = commSection[2];
+                        dto.sectionToName = commSection[3];
+                        dto.lastDeparture = commSection[4];
+                        dto.nextArrival = commSection[5];
+                        dto.delayMinutes = delayMins;
+                        dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
+                        dto.onboardCount = 0;
+                        dto.speedKmph = 0;
+                        return dto;
+                    }
+                }
+            }
+
+            // 2. Check moving segments between consecutive stations
+            for (int i = 0; i < n - 1; i++) {
+                Long t1 = (absDep[i] != null) ? absDep[i] : anchor[i];
+                Long t2 = (absArr[i + 1] != null) ? absArr[i + 1] : anchor[i + 1];
+                if (t1 == null || t2 == null || t2 < t1) continue;
+
+                if (queryTimelineSec >= t1 && queryTimelineSec <= t2) {
+                    TrainSchedule curr = allStops.get(i);
+                    TrainSchedule next = allStops.get(i + 1);
+                    Station s1 = stationCache.get(curr.getStationCode());
+                    Station s2 = stationCache.get(next.getStationCode());
+                    if (s1 == null || s2 == null) continue;
+
+                    long segDurationSec = t2 - t1;
+                    double progress = (segDurationSec == 0) ? 0.5 : (double) (queryTimelineSec - t1) / segDurationSec;
+                    double lat = s1.getLatitude() + (s2.getLatitude() - s1.getLatitude()) * progress;
+                    double lng = s1.getLongitude() + (s2.getLongitude() - s1.getLongitude()) * progress;
+
+                    double segDistKm = haversineKm(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
+                    int estSpeedKmph = (segDurationSec > 60)
+                            ? (int) Math.min(130, Math.max(40, Math.round((segDistKm * 1.15) / (segDurationSec / 3600.0))))
+                            : 65;
+
+                    Station crossingSt = findExactCrossingStation(lat, lng, s1);
+                    double crossDist = Math.round(haversineKm(lat, lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
+                    double distFromPrev = Math.round(haversineKm(lat, lng, s1.getLatitude(), s1.getLongitude()) * 10.0) / 10.0;
+
+                    String opStatus;
+                    if (distFromPrev <= 4.5 && isScheduledHalt(curr)) {
+                        opStatus = "Departed from " + s1.getName();
+                    } else if (crossDist <= 2.5) {
+                        opStatus = "Crossed " + crossingSt.getName();
+                    } else {
+                        opStatus = "Passing Near " + crossingSt.getName();
+                    }
+
+                    String[] commSection = findCommercialSection(allStops, i, s1, s2);
+
                     LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
-                    dto.trainNumber = st.getTrainNumber();
-                    dto.trainName = st.getTrainName();
-                    dto.lat = platformSt.getLatitude();
-                    dto.lng = platformSt.getLongitude();
-                    dto.crossingStationCode = platformSt.getCode();
-                    dto.crossingStationName = platformSt.getName();
-                    dto.crossingDistanceKm = 0.0;
-                    dto.crossingStatus = "Standing at " + platformSt.getName();
-                    dto.nearestStationCode = platformSt.getCode();
-                    dto.nearestStationName = platformSt.getName();
-                    dto.distanceKm = 0.0;
+                    dto.trainNumber = curr.getTrainNumber();
+                    dto.trainName = curr.getTrainName();
+                    dto.lat = lat;
+                    dto.lng = lng;
+                    dto.crossingStationCode = crossingSt.getCode();
+                    dto.crossingStationName = crossingSt.getName();
+                    dto.crossingDistanceKm = crossDist;
+                    dto.crossingStatus = opStatus;
+                    dto.nearestStationCode = crossingSt.getCode();
+                    dto.nearestStationName = crossingSt.getName();
+                    dto.distanceKm = crossDist;
                     dto.sectionFromCode = commSection[0];
                     dto.sectionFromName = commSection[1];
                     dto.sectionToCode = commSection[2];
@@ -457,124 +569,13 @@ public class LiveRadarService {
                     dto.delayMinutes = delayMins;
                     dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
                     dto.onboardCount = 0;
-                    dto.speedKmph = 0;
+                    dto.speedKmph = estSpeedKmph;
                     return dto;
                 }
             }
         }
-
-        // 2. Interpolate moving position between stations
-        Integer[] passSec = new Integer[n];
-        for (int i = 0; i < n; i++) {
-            Integer dep = parseTimeSeconds(allStops.get(i).getDepartureTime());
-            Integer arr = parseTimeSeconds(allStops.get(i).getArrivalTime());
-            passSec[i] = (dep != null) ? dep : arr;
-        }
-
-        int lastKnown = -1;
-        for (int i = 0; i < n; i++) {
-            if (passSec[i] != null) {
-                if (lastKnown != -1 && i - lastKnown > 1) {
-                    int startT = passSec[lastKnown];
-                    int endT = passSec[i];
-                    int span = (endT >= startT) ? (endT - startT) : ((86400 - startT) + endT);
-                    int steps = i - lastKnown;
-                    for (int k = 1; k < steps; k++) {
-                        passSec[lastKnown + k] = (startT + (span * k) / steps) % 86400;
-                    }
-                }
-                lastKnown = i;
-            }
-        }
-
-        for (int i = 0; i < n - 1; i++) {
-            TrainSchedule curr = allStops.get(i);
-            TrainSchedule next = allStops.get(i + 1);
-
-            Integer depSec = parseTimeSeconds(curr.getDepartureTime());
-            if (depSec == null) depSec = passSec[i];
-            Integer arrSec = parseTimeSeconds(next.getArrivalTime());
-            if (arrSec == null) arrSec = passSec[i + 1];
-            if (depSec == null || arrSec == null) continue;
-
-            boolean inSegment = false;
-            double progress = 0.0;
-            int segDurationSec = 0;
-
-            if (arrSec >= depSec) {
-                if (effectiveNowSec >= depSec && effectiveNowSec <= arrSec) {
-                    inSegment = true;
-                    segDurationSec = arrSec - depSec;
-                    progress = (segDurationSec == 0) ? 0.5 : (double) (effectiveNowSec - depSec) / segDurationSec;
-                }
-            } else {
-                if (effectiveNowSec >= depSec || effectiveNowSec <= arrSec) {
-                    inSegment = true;
-                    segDurationSec = (86400 - depSec) + arrSec;
-                    int elapsed = (effectiveNowSec >= depSec) ? (effectiveNowSec - depSec) : ((86400 - depSec) + effectiveNowSec);
-                    progress = (segDurationSec == 0) ? 0.5 : (double) elapsed / segDurationSec;
-                }
-            }
-
-            if (inSegment) {
-                if (!isTrainRunningToday(trainNumber, curr.getDayCount(), curr.getRunsOn())) return null;
-                Station s1 = stationCache.get(curr.getStationCode());
-                Station s2 = stationCache.get(next.getStationCode());
-                if (s1 == null || s2 == null) continue;
-
-                double lat = s1.getLatitude() + (s2.getLatitude() - s1.getLatitude()) * progress;
-                double lng = s1.getLongitude() + (s2.getLongitude() - s1.getLongitude()) * progress;
-
-                double segDistKm = haversineKm(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
-                int estSpeedKmph = (segDurationSec > 60)
-                        ? (int) Math.min(130, Math.max(38, Math.round((segDistKm * 1.16) / (segDurationSec / 3600.0))))
-                        : 65;
-
-                Station crossingSt = findExactCrossingStation(lat, lng, s1);
-                double crossDist = Math.round(haversineKm(lat, lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
-                double distFromPrev = Math.round(haversineKm(lat, lng, s1.getLatitude(), s1.getLongitude()) * 10.0) / 10.0;
-
-                String opStatus;
-                if (distFromPrev <= 4.5 && isScheduledHalt(curr)) {
-                    opStatus = "Departed from " + s1.getName();
-                } else if (crossDist <= 2.5 && !isScheduledHalt(curr) && crossingSt.getCode().equals(s1.getCode())) {
-                    opStatus = "Crossed " + s1.getName();
-                } else if (crossDist <= 2.5) {
-                    opStatus = "Crossed " + crossingSt.getName();
-                } else {
-                    opStatus = "Passing Near " + crossingSt.getName();
-                }
-
-                String[] commSection = findCommercialSection(allStops, i, s1, s2);
-
-                LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
-                dto.trainNumber = curr.getTrainNumber();
-                dto.trainName = curr.getTrainName();
-                dto.lat = lat;
-                dto.lng = lng;
-                dto.crossingStationCode = crossingSt.getCode();
-                dto.crossingStationName = crossingSt.getName();
-                dto.crossingDistanceKm = crossDist;
-                dto.crossingStatus = opStatus;
-                dto.nearestStationCode = crossingSt.getCode();
-                dto.nearestStationName = crossingSt.getName();
-                dto.distanceKm = crossDist;
-                dto.sectionFromCode = commSection[0];
-                dto.sectionFromName = commSection[1];
-                dto.sectionToCode = commSection[2];
-                dto.sectionToName = commSection[3];
-                dto.lastDeparture = commSection[4];
-                dto.nextArrival = commSection[5];
-                dto.delayMinutes = delayMins;
-                dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
-                dto.onboardCount = 0;
-                dto.speedKmph = estSpeedKmph;
-                return dto;
-            }
-        }
         return null;
     }
-
     private LiveTrainPositionDTO buildFromCrowdGps(String trainNumber, List<TrainSchedule> allStops, CrowdGpsService.FusedCrowdLocation crowd) {
         int closestIdx = 0;
         double minStopDist = Double.MAX_VALUE;
