@@ -171,12 +171,22 @@
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     const baseLayers = {
-      clean: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        attribution: 'Base © CARTO | Tracks © OpenRailwayMap', maxZoom: 18
-      }),
-      dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: 'Base © CARTO | Tracks © OpenRailwayMap', maxZoom: 18
-      }),
+      clean: L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Base © Esri | Tracks © OpenRailwayMap', maxZoom: 16
+        }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 16, opacity: 0.85
+        })
+      ]),
+      dark: L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Base © Esri | Tracks © OpenRailwayMap', maxZoom: 16
+        }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 16, opacity: 0.85
+        })
+      ]),
       street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: 'Base © OSM | Tracks © OpenRailwayMap', maxZoom: 18
       })

@@ -36,6 +36,43 @@ public class LiveRadarService {
     private final Map<String, List<TrainSchedule>> scheduleCache = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> stationToTrainsCache = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
+    private final Map<String, Long> delayLastFetchedMs = new ConcurrentHashMap<>();
+    private final java.util.concurrent.ExecutorService delayExecutor = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private final java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(3))
+            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+            .build();
+
+    private void triggerAsyncDelaySync(String trainNumber) {
+        long now = System.currentTimeMillis();
+        Long last = delayLastFetchedMs.get(trainNumber);
+        if (last != null && (now - last) < 4 * 60 * 1000L) return;
+        delayLastFetchedMs.put(trainNumber, now);
+
+        delayExecutor.submit(() -> {
+            try {
+                java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder()
+                        .uri(java.net.URI.create("https://rappid.in/apis/train.php?train_no=" + trainNumber))
+                        .timeout(java.time.Duration.ofSeconds(4))
+                        .header("User-Agent", "Mozilla/5.0")
+                        .GET()
+                        .build();
+                java.net.http.HttpResponse<String> resp = httpClient.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200 && resp.body() != null) {
+                    String body = resp.body();
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(?:delay|late)[^0-9]{0,15}(\\d{1,3})\\s*(?:min|m\\b)").matcher(body);
+                    int maxDelay = 0;
+                    while (m.find()) {
+                        int d = Integer.parseInt(m.group(1));
+                        if (d > maxDelay && d < 720) maxDelay = d;
+                    }
+                    if (maxDelay > 0 || body.toLowerCase().contains("on time") || body.toLowerCase().contains("right time")) {
+                        liveDelayCache.put(trainNumber, maxDelay);
+                    }
+                }
+            } catch (Exception ignored) {}
+        });
+    }
     private volatile long lastCacheCount = -1;
 
     public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
@@ -255,6 +292,7 @@ public class LiveRadarService {
             return buildFromCrowdGps(trainNumber, allStops, crowd);
         }
 
+        triggerAsyncDelaySync(trainNumber);
         int delayMins = liveDelayCache.getOrDefault(trainNumber, 0);
         int effectiveNowSec = (nowSec - (delayMins * 60) + 86400) % 86400;
 
