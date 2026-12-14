@@ -686,4 +686,82 @@ public class LiveRadarService {
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
+
+    public List<Map<String, String>> searchTrainsByNumberOrName(String rawQuery) {
+        ensureCaches();
+        if (rawQuery == null || rawQuery.trim().isEmpty()) return Collections.emptyList();
+        String q = rawQuery.trim().toUpperCase();
+
+        List<Map<String, String>> results = new ArrayList<>();
+        for (Map.Entry<String, List<TrainSchedule>> entry : scheduleCache.entrySet()) {
+            String tNo = entry.getKey();
+            List<TrainSchedule> stops = entry.getValue();
+            if (stops == null || stops.isEmpty()) continue;
+
+            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
+            if (tNo.toUpperCase().contains(q) || tName.toUpperCase().contains(q)) {
+                String orig = stops.get(0).getStationCode();
+                String dest = stops.get(stops.size() - 1).getStationCode();
+                Map<String, String> item = new LinkedHashMap<>();
+                item.put("trainNumber", tNo);
+                item.put("trainName", tName);
+                item.put("route", orig + " -> " + dest);
+                results.add(item);
+            }
+        }
+
+        results.sort((a, b) -> {
+            boolean aExact = a.get("trainNumber").equalsIgnoreCase(q);
+            boolean bExact = b.get("trainNumber").equalsIgnoreCase(q);
+            if (aExact != bExact) return aExact ? -1 : 1;
+            boolean aStarts = a.get("trainNumber").startsWith(q);
+            boolean bStarts = b.get("trainNumber").startsWith(q);
+            if (aStarts != bStarts) return aStarts ? -1 : 1;
+            return a.get("trainNumber").compareTo(b.get("trainNumber"));
+        });
+
+        return results.stream().limit(15).collect(Collectors.toList());
+    }
+
+    public List<TrainSchedule> getStopsForTrain(String trainNumber) {
+        ensureCaches();
+        List<TrainSchedule> cached = scheduleCache.get(trainNumber);
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        return scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
+    }
+
+    public void reloadTrainIntoCache(String trainNumber) {
+        ensureCaches();
+        if (!scheduleCache.containsKey(trainNumber)) {
+            List<TrainSchedule> dbStops = scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
+            if (dbStops != null && !dbStops.isEmpty()) {
+                scheduleCache.put(trainNumber, dbStops);
+                for (TrainSchedule ts : dbStops) {
+                    stationToTrainsCache.computeIfAbsent(ts.getStationCode(), k -> new HashSet<>()).add(trainNumber);
+                }
+            }
+        }
+    }
+
+    public void syncDbTrainsIntoRamCache() {
+        ensureCaches();
+        List<TrainSchedule> allDb = scheduleRepo.findAll();
+        Map<String, List<TrainSchedule>> grouped = new HashMap<>();
+        for (TrainSchedule ts : allDb) {
+            if (ts.getTrainNumber() != null && !scheduleCache.containsKey(ts.getTrainNumber())) {
+                grouped.computeIfAbsent(ts.getTrainNumber(), k -> new ArrayList<>()).add(ts);
+            }
+        }
+        for (Map.Entry<String, List<TrainSchedule>> e : grouped.entrySet()) {
+            List<TrainSchedule> stops = e.getValue();
+            stops.sort(Comparator.comparingInt(TrainSchedule::getStopSequence));
+            scheduleCache.put(e.getKey(), stops);
+            for (TrainSchedule ts : stops) {
+                stationToTrainsCache.computeIfAbsent(ts.getStationCode(), k -> new HashSet<>()).add(e.getKey());
+            }
+        }
+        System.out.println("[RADAR SYNC] Total trains active in RAM: " + scheduleCache.size());
+    }
 }

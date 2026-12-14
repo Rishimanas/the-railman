@@ -11,6 +11,7 @@ import com.railradar.repository.TrainScheduleRepository;
 import com.railradar.service.CrowdGpsService;
 import com.railradar.service.LiveRadarService;
 import com.railradar.service.RapidApiLiveService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.DayOfWeek;
@@ -67,13 +68,17 @@ public class RailController {
                 .collect(Collectors.toList());
     }
 
+    @GetMapping("/trains/search")
+    public List<Map<String, String>> searchTrains(@RequestParam("q") String query) {
+        return radarService.searchTrainsByNumberOrName(query);
+    }
+
     @GetMapping("/trains/between")
     public List<TrainSearchResultDTO> findTrainsBetween(
             @RequestParam("from") String fromQuery,
             @RequestParam("to") String toQuery) {
 
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
-
         String fromCode = resolveStationCode(fromQuery);
         String toCode = resolveStationCode(toQuery);
         if (fromCode == null || toCode == null || fromCode.equalsIgnoreCase(toCode)) {
@@ -110,9 +115,8 @@ public class RailController {
                 TrainSchedule fromTs = stops.get(fromIdx);
                 TrainSchedule toTs = stops.get(toIdx);
 
-                // Check if train originated on the right day so it arrives at fromStation TODAY
                 LocalDate originDate = todayIst.minusDays(Math.max(0, fromTs.getDayCount() - 1));
-                String runDays = getRunningDaysForTrain(tNo);
+                String runDays = getRunningDaysForTrain(tNo, fromTs.getRunsOn());
                 if (!runsOnDay(runDays, originDate.getDayOfWeek())) continue;
 
                 String origCode = stops.get(0).getStationCode().trim().toUpperCase();
@@ -155,40 +159,34 @@ public class RailController {
         return null;
     }
 
-    private String getRunningDaysForTrain(String trainNo) {
-        Map<String, String> knownWeekly = Map.ofEntries(
-            Map.entry("12245", "TUE,WED,FRI,SAT,SUN"),
-            Map.entry("12246", "MON,TUE,THU,FRI,SUN"),
-            Map.entry("22853", "TUE"),
-            Map.entry("18507", "MON,THU,FRI"),
-            Map.entry("12871", "MON,THU"),
-            Map.entry("22811", "WED,SUN"),
-            Map.entry("20817", "SAT"),
-            Map.entry("22823", "MON,TUE,THU,FRI"),
-            Map.entry("12277", "MON,TUE,WED,THU,FRI,SAT"),
-            Map.entry("12278", "MON,TUE,WED,THU,FRI,SAT")
-        );
-        return knownWeekly.getOrDefault(trainNo, "MON,TUE,WED,THU,FRI,SAT,SUN");
+    private String getRunningDaysForTrain(String trainNo, String dbRunsOn) {
+        if (dbRunsOn != null && !dbRunsOn.isBlank()) return dbRunsOn;
+        return "MON,TUE,WED,THU,FRI,SAT,SUN";
     }
 
     private boolean runsOnDay(String runDays, DayOfWeek day) {
         return runDays.toUpperCase().contains(day.name().substring(0, 3));
     }
 
-    @GetMapping("/trains/{trainNumber}/route")
+    @GetMapping({"/trains/{trainNumber}", "/trains/{trainNumber}/route"})
     public List<RouteStopDTO> getTrainRoute(@PathVariable("trainNumber") String trainNumber) {
-        rapidApiService.syncLiveStatusIfNeeded(trainNumber);
-        List<TrainSchedule> stops = scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
+        String cleanNo = trainNumber.trim();
+        rapidApiService.syncLiveStatusIfNeeded(cleanNo);
+        radarService.reloadTrainIntoCache(cleanNo);
+
+        List<TrainSchedule> stops = radarService.getStopsForTrain(cleanNo);
         List<RouteStopDTO> routeResponse = new ArrayList<>();
         int seq = 1;
         for (TrainSchedule stop : stops) {
             Optional<Station> stationOpt = stationRepo.findById(stop.getStationCode());
             if (stationOpt.isPresent()) {
                 Station st = stationOpt.get();
-                routeResponse.add(new RouteStopDTO(
+                RouteStopDTO dto = new RouteStopDTO(
                     seq++, st.getCode(), st.getName(), st.getLatitude(), st.getLongitude(),
                     stop.getArrivalTime(), stop.getDepartureTime(), stop.getDayCount()
-                ));
+                );
+                dto.trainName = stop.getTrainName();
+                routeResponse.add(dto);
             }
         }
         return routeResponse;
@@ -201,10 +199,16 @@ public class RailController {
         return radarService.getLiveTrainsInBounds(minLat, maxLat, minLng, maxLng);
     }
 
-    @GetMapping("/trains/{trainNumber}/live")
-    public LiveTrainPositionDTO getSingleTrainLive(@PathVariable("trainNumber") String trainNumber) {
-        rapidApiService.syncLiveStatusIfNeeded(trainNumber);
-        return radarService.getSingleTrainLivePosition(trainNumber);
+    @GetMapping({"/radar/train/{trainNumber}", "/trains/{trainNumber}/live"})
+    public ResponseEntity<LiveTrainPositionDTO> getSingleTrainLive(@PathVariable("trainNumber") String trainNumber) {
+        String cleanNo = trainNumber.trim();
+        rapidApiService.syncLiveStatusIfNeeded(cleanNo);
+        radarService.reloadTrainIntoCache(cleanNo);
+        LiveTrainPositionDTO pos = radarService.getSingleTrainLivePosition(cleanNo);
+        if (pos == null) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.ok(pos);
     }
 
     @PostMapping("/trains/{trainNumber}/delay")
@@ -222,7 +226,23 @@ public class RailController {
             @RequestParam(value = "spot", defaultValue = "false") boolean isSpot) {
         boolean accepted = crowdGpsService.submitPassengerPing(trainNumber, sessionId, lat, lng, speedKmph, isSpot);
         if (!accepted) {
-            return new PingResponseDTO(false, "GPS location is not on this train's track corridor (> 5 km away).", null);
+            return new PingResponseDTO(false, "GPS location is not on this train's track corridor (> 6 km away).", null);
+        }
+        return new PingResponseDTO(true, "On-board GPS accepted", radarService.getSingleTrainLivePosition(trainNumber));
+    }
+
+    @PostMapping("/radar/gps-ping")
+    public PingResponseDTO receiveJsonGpsPing(@RequestBody Map<String, Object> payload) {
+        String trainNumber = String.valueOf(payload.getOrDefault("trainNumber", "")).trim();
+        String sessionId = String.valueOf(payload.getOrDefault("sessionId", "web-railfan"));
+        double lat = Double.parseDouble(String.valueOf(payload.getOrDefault("lat", "0")));
+        double lng = Double.parseDouble(String.valueOf(payload.getOrDefault("lng", "0")));
+        double speed = Double.parseDouble(String.valueOf(payload.getOrDefault("speedKmph", "65")));
+        boolean isSpot = Boolean.parseBoolean(String.valueOf(payload.getOrDefault("spotter", "false")));
+
+        boolean accepted = crowdGpsService.submitPassengerPing(trainNumber, sessionId, lat, lng, speed, isSpot);
+        if (!accepted) {
+            return new PingResponseDTO(false, "GPS location is not on this train's track corridor (> 6 km away).", null);
         }
         return new PingResponseDTO(true, "On-board GPS accepted", radarService.getSingleTrainLivePosition(trainNumber));
     }

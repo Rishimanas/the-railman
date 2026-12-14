@@ -2,6 +2,7 @@ package com.railradar.model;
 
 public class RouteStopDTO {
     public int seq;
+    public String trainName;
     public String code;
     public String name;
     public double lat;

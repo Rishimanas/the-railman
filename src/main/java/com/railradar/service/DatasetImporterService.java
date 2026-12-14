@@ -28,6 +28,7 @@ public class DatasetImporterService {
     private final TrainScheduleRepository scheduleRepo;
     private final PlatformTransactionManager txManager;
     private final TrainDataPatchService patchService;
+    private final LiveRadarService radarService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -35,11 +36,13 @@ public class DatasetImporterService {
     public DatasetImporterService(StationRepository stationRepo,
                                   TrainScheduleRepository scheduleRepo,
                                   PlatformTransactionManager txManager,
-                                  TrainDataPatchService patchService) {
+                                  TrainDataPatchService patchService,
+                                  LiveRadarService radarService) {
         this.stationRepo = stationRepo;
         this.scheduleRepo = scheduleRepo;
         this.txManager = txManager;
         this.patchService = patchService;
+        this.radarService = radarService;
     }
 
     @Async
@@ -108,7 +111,7 @@ public class DatasetImporterService {
             }
 
             if (scheduleRepo.count() == 0) {
-                File schedFile = new File("data/schedules_skip_h2.json"); // Handled directly by LiveRadarService RAM streamer
+                File schedFile = new File("data/schedules.json");
                 if (schedFile.exists()) {
                     Map<String, Integer> seqMap = new HashMap<>(15000);
                     List<TrainSchedule> batch = new ArrayList<>(500);
@@ -177,9 +180,13 @@ public class DatasetImporterService {
                     }
                     seqMap.clear();
                     System.out.println("Imported All 2026 NTES Train Schedules: " + totalStops);
-                    patchService.seedVerified2026Trains();
                 }
             }
+
+            patchService.seedVerified2026Trains();
+            patchService.patchLegacyTrains();
+            radarService.syncDbTrainsIntoRamCache();
+
         } catch (Exception e) {
             e.printStackTrace();
         }
