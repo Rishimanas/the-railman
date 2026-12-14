@@ -22,7 +22,10 @@ public class LiveRadarService {
     private final TrainScheduleRepository scheduleRepo;
     private final CrowdGpsService crowdGpsService;
     private final Map<String, Station> stationCache = new ConcurrentHashMap<>();
+    private final Map<String, List<TrainSchedule>> scheduleCache = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> stationToTrainsCache = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
+    private volatile long lastCacheCount = -1;
 
     public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
         this.stationRepo = stationRepo;
@@ -34,29 +37,60 @@ public class LiveRadarService {
         liveDelayCache.put(trainNumber, delayMinutes);
     }
 
-    private void ensureStationCache() {
+    private void ensureCaches() {
         if (stationCache.isEmpty()) {
             stationRepo.findAll().forEach(s -> stationCache.put(s.getCode(), s));
+        }
+        long currentCount = scheduleRepo.count();
+        if (currentCount > 0 && currentCount != lastCacheCount) {
+            synchronized (this) {
+                currentCount = scheduleRepo.count();
+                if (currentCount > 0 && currentCount != lastCacheCount) {
+                    Map<String, List<TrainSchedule>> tempSched = new HashMap<>(12000);
+                    Map<String, Set<String>> tempStTrains = new HashMap<>(9000);
+                    for (TrainSchedule ts : scheduleRepo.findAll()) {
+                        String tNo = ts.getTrainNumber();
+                        String sCode = ts.getStationCode();
+                        if (tNo == null || sCode == null) continue;
+                        tempSched.computeIfAbsent(tNo, k -> new ArrayList<>()).add(ts);
+                        tempStTrains.computeIfAbsent(sCode, k -> new HashSet<>()).add(tNo);
+                    }
+                    for (List<TrainSchedule> stops : tempSched.values()) {
+                        stops.sort(Comparator.comparingInt(TrainSchedule::getStopSequence));
+                    }
+                    scheduleCache.clear();
+                    scheduleCache.putAll(tempSched);
+                    stationToTrainsCache.clear();
+                    stationToTrainsCache.putAll(tempStTrains);
+                    lastCacheCount = currentCount;
+                    System.out.println("[RADAR CACHE] Loaded " + scheduleCache.size() + " trains into fast RAM cache.");
+                }
+            }
         }
     }
 
     public List<LiveTrainPositionDTO> getLiveTrainsInBounds(double minLat, double maxLat, double minLng, double maxLng) {
-        ensureStationCache();
-        List<Station> visibleStations = stationRepo.findByLatitudeBetweenAndLongitudeBetween(minLat, maxLat, minLng, maxLng);
-        if (visibleStations.isEmpty()) return Collections.emptyList();
+        ensureCaches();
+        Set<String> candidateSet = new HashSet<>();
+        for (Station st : stationCache.values()) {
+            if (st.getLatitude() >= minLat && st.getLatitude() <= maxLat &&
+                st.getLongitude() >= minLng && st.getLongitude() <= maxLng) {
+                Set<String> trainsAtSt = stationToTrainsCache.get(st.getCode());
+                if (trainsAtSt != null) {
+                    candidateSet.addAll(trainsAtSt);
+                }
+            }
+        }
+        if (candidateSet.isEmpty()) return Collections.emptyList();
 
-        List<String> visibleCodes = visibleStations.stream().map(Station::getCode).collect(Collectors.toList());
-        List<String> candidateTrains = scheduleRepo.findByStationCodeIn(visibleCodes)
-                .stream()
-                .map(TrainSchedule::getTrainNumber)
-                .distinct()
+        List<String> candidateTrains = candidateSet.stream()
                 .sorted((a, b) -> {
                     boolean aReg = a.startsWith("1") || a.startsWith("2");
                     boolean bReg = b.startsWith("1") || b.startsWith("2");
                     if (aReg != bReg) return aReg ? -1 : 1;
                     return a.compareTo(b);
                 })
-                .limit(220)
+                .limit(250)
                 .collect(Collectors.toList());
 
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
@@ -67,52 +101,52 @@ public class LiveRadarService {
             LiveTrainPositionDTO pos = calculateTrainPosition(trainNo, nowSec);
             if (pos != null && pos.lat >= minLat && pos.lat <= maxLat && pos.lng >= minLng && pos.lng <= maxLng) {
                 liveList.add(pos);
-                if (liveList.size() >= 80) break;
+                if (liveList.size() >= 85) break;
             }
         }
         return liveList;
     }
 
     public LiveTrainPositionDTO getSingleTrainLivePosition(String trainNumber) {
-        ensureStationCache();
+        ensureCaches();
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
         return calculateTrainPosition(trainNumber, nowIst.toSecondOfDay());
     }
 
     private boolean isTrainRunningToday(String trainNo, int stopDayCount) {
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
-        // If train is at Day 2 of its journey today, it originated yesterday
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
         DayOfWeek originDay = originDate.getDayOfWeek();
         String shortDay = originDay.name().substring(0, 3);
 
-        java.util.Map<String, String> knownWeekly = java.util.Map.ofEntries(
-            java.util.Map.entry("12245", "TUE,WED,FRI,SAT,SUN"),
-            java.util.Map.entry("12246", "MON,TUE,THU,FRI,SUN"),
-            java.util.Map.entry("22853", "TUE"),
-            java.util.Map.entry("18507", "MON,THU,FRI"),
-            java.util.Map.entry("12871", "MON,THU"),
-            java.util.Map.entry("22811", "WED,SUN"),
-            java.util.Map.entry("20817", "SAT"),
-            java.util.Map.entry("22823", "MON,TUE,THU,FRI"),
-            java.util.Map.entry("12277", "MON,TUE,WED,THU,FRI,SAT"),
-            java.util.Map.entry("12278", "MON,TUE,WED,THU,FRI,SAT")
+        Map<String, String> knownWeekly = Map.ofEntries(
+            Map.entry("12245", "TUE,WED,FRI,SAT,SUN"),
+            Map.entry("12246", "MON,TUE,THU,FRI,SUN"),
+            Map.entry("22853", "TUE"),
+            Map.entry("18507", "MON,THU,FRI"),
+            Map.entry("12871", "MON,THU"),
+            Map.entry("22811", "WED,SUN"),
+            Map.entry("20817", "SAT"),
+            Map.entry("22823", "MON,TUE,THU,FRI"),
+            Map.entry("12277", "MON,TUE,WED,THU,FRI,SAT"),
+            Map.entry("12278", "MON,TUE,WED,THU,FRI,SAT")
         );
         String runDays = knownWeekly.getOrDefault(trainNo, "MON,TUE,WED,THU,FRI,SAT,SUN");
         return runDays.contains(shortDay);
     }
 
     private LiveTrainPositionDTO calculateTrainPosition(String trainNumber, int nowSec) {
-        List<TrainSchedule> allStops = scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
-        if (allStops.size() < 2) return null;
+        List<TrainSchedule> allStops = scheduleCache.get(trainNumber);
+        if (allStops == null || allStops.isEmpty()) {
+            allStops = scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
+        }
+        if (allStops == null || allStops.size() < 2) return null;
 
-        // PRIORITY 1: Check if Real On-Board Passengers are sharing live Crowd GPS
         CrowdGpsService.FusedCrowdLocation crowd = crowdGpsService.getFusedLocation(trainNumber);
         if (crowd != null) {
             return buildFromCrowdGps(trainNumber, allStops, crowd);
         }
 
-        // PRIORITY 2: Timetable + Live Delay Interpolation Fallback
         int delayMins = liveDelayCache.getOrDefault(trainNumber, 0);
         int effectiveNowSec = (nowSec - (delayMins * 60) + 86400) % 86400;
 
@@ -176,7 +210,7 @@ public class LiveRadarService {
                 double lat = s1.getLatitude() + (s2.getLatitude() - s1.getLatitude()) * progress;
                 double lng = s1.getLongitude() + (s2.getLongitude() - s1.getLongitude()) * progress;
 
-                Station crossingSt = findExactCrossingStation(lat, lng, s1, s2);
+                Station crossingSt = findExactCrossingStation(lat, lng, s1);
                 double crossDist = Math.round(haversineKm(lat, lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
                 String[] commSection = findCommercialSection(allStops, i, s1, s2);
 
@@ -199,7 +233,7 @@ public class LiveRadarService {
                 dto.lastDeparture = commSection[4];
                 dto.nextArrival = commSection[5];
                 dto.delayMinutes = delayMins;
-                dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late • Live Feed") : "On Schedule • Live Timetable";
+                dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Schedule";
                 dto.onboardCount = 0;
                 dto.speedKmph = 0;
                 return dto;
@@ -223,7 +257,7 @@ public class LiveRadarService {
         }
 
         Station closestSt = stationCache.get(allStops.get(closestIdx).getStationCode());
-        Station crossingSt = findExactCrossingStation(crowd.lat, crowd.lng, closestSt, closestSt);
+        Station crossingSt = findExactCrossingStation(crowd.lat, crowd.lng, closestSt);
         double crossDist = Math.round(haversineKm(crowd.lat, crowd.lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
         String[] commSection = findCommercialSection(allStops, closestIdx, closestSt, closestSt);
 
@@ -252,8 +286,8 @@ public class LiveRadarService {
         return dto;
     }
 
-    private Station findExactCrossingStation(double lat, double lng, Station fallback1, Station fallback2) {
-        Station best = fallback1;
+    private Station findExactCrossingStation(double lat, double lng, Station fallback) {
+        Station best = fallback;
         double minDist = (best != null) ? haversineKm(lat, lng, best.getLatitude(), best.getLongitude()) : Double.MAX_VALUE;
 
         for (Station st : stationCache.values()) {

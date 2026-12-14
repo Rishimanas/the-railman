@@ -467,7 +467,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
   <script>
-    const map = L.map('map', { zoomControl: false }).setView([20.45, 85.85], 7);
+    const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([20.45, 85.85], 7);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     const tileLayers = {
@@ -673,7 +673,7 @@
       refreshLiveRadarTrains();
     }
 
-    map.on('moveend', refreshMapLayers);
+    let mapMoveTimer = null; map.on('moveend', () => { clearTimeout(mapMoveTimer); mapMoveTimer = setTimeout(refreshMapLayers, 280); });
     refreshMapLayers();
     setInterval(refreshLiveRadarTrains, 30000);
 
