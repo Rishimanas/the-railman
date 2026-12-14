@@ -430,8 +430,8 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" id="tabS2S" onclick="switchTab('s2s')">Source ⇄ Destination</button>
-      <button class="tab-btn" id="tabTrain" onclick="switchTab('train')">Search Train No</button>
+      
+      
     </div>
 
     <!-- Source -> Destination -->
@@ -471,7 +471,7 @@
       <div class="bottom-title" id="statusTitle">The Railman • Live Radar</div>
       <span class="delay-chip" id="delayChip">On Time</span>
     </div>
-    <div class="bottom-sub" id="statusSub">Search by Source & Destination or click any moving train pill on the map.</div>
+    <div class="bottom-sub" id="statusSub">Search any Train No above or tap any moving train pill on the map.</div>
     <div class="bottom-controls" id="bottomControls">
       <select class="select-alarm" id="wakeupSelect" onchange="setWakeupAlarm()">
         <option value="">Set Station Wake-Up Alert...</option>
@@ -963,5 +963,22 @@
       } catch (e) {}
     }
   </script>
-<script>if(typeof switchTab==='function'){switchTab('train');}</script></body>
+<script>if(typeof switchTab==='function'){switchTab('train');}</script><script>
+  let retryRadarWarmup = 0;
+  const origFetch = window.fetch;
+  window.fetch = async function(...args) {
+    const res = await origFetch.apply(this, args);
+    if (typeof args[0] === 'string' && args[0].includes('/api/radar/live') && retryRadarWarmup < 4) {
+      const clone = res.clone();
+      clone.json().then(data => {
+        if (Array.isArray(data) && data.length === 0) {
+          retryRadarWarmup++;
+          setTimeout(() => { if (typeof loadLiveTrains === 'function') loadLiveTrains(); else if (typeof refreshMapLayers === 'function') refreshMapLayers(); }, 3000);
+        }
+      }).catch(() => {});
+    }
+    return res;
+  };
+</script>
+</body>
 </html>
