@@ -226,4 +226,9 @@ public class RailController {
         }
         return new PingResponseDTO(true, "On-board GPS accepted", radarService.getSingleTrainLivePosition(trainNumber));
     }
+
+    @GetMapping("/radar/overtakes")
+    public List<LiveRadarService.OvertakeEvent> getRecentOvertakes() {
+        return radarService.getRecentOvertakes();
+    }
 }
