@@ -113,81 +113,101 @@ public class LiveRadarService {
     }
 
     private void loadFromSchedulesJson() {
-        File file = new File("data/schedules.json");
-        if (!file.exists()) {
-            System.out.println("[RADAR CACHE] data/schedules.json not found!");
-            return;
-        }
-        try (JsonParser parser = new JsonFactory().createParser(file)) {
-            if (parser.nextToken() != JsonToken.START_ARRAY) return;
-
-            Map<String, List<TrainSchedule>> tempSched = new HashMap<>(13000);
-            Map<String, Set<String>> tempStTrains = new HashMap<>(9500);
-            Map<String, String> internPool = new HashMap<>(25000);
-            int seqCounter = 0;
-            String lastTrain = "";
-
-            while (parser.nextToken() == JsonToken.START_OBJECT) {
-                String trainNo = "";
-                String trainName = "";
-                String stationCode = "";
-                String arrival = "None";
-                String departure = "None";
-                String runsOn = "DAILY";
-                int day = 1;
-
-                while (parser.nextToken() != JsonToken.END_OBJECT) {
-                    String field = parser.getCurrentName();
-                    parser.nextToken();
-                    if (field == null) continue;
-                    switch (field) {
-                        case "train_number" -> trainNo = parser.getValueAsString("");
-                        case "train_name" -> trainName = parser.getValueAsString("");
-                        case "station_code" -> stationCode = parser.getValueAsString("");
-                        case "arrival" -> arrival = parser.getValueAsString("None");
-                        case "departure" -> departure = parser.getValueAsString("None");
-                        case "day" -> day = parser.getValueAsInt(1);
-                        case "runs_on" -> runsOn = parser.getValueAsString("DAILY");
-                    }
+        java.io.InputStream inputStream = null;
+        try {
+            File file = new File("data/schedules.json");
+            if (file.exists()) {
+                inputStream = new java.io.FileInputStream(file);
+                System.out.println("[RADAR CACHE] Reading from file data/schedules.json");
+            } else {
+                org.springframework.core.io.ClassPathResource res = new org.springframework.core.io.ClassPathResource("schedules.json");
+                if (res.exists()) {
+                    inputStream = res.getInputStream();
+                    System.out.println("[RADAR CACHE] Reading from bundled classpath schedules.json");
                 }
-
-                if (trainNo.isEmpty() || stationCode.isEmpty()) continue;
-                if (!trainNo.equals(lastTrain)) {
-                    seqCounter = 1;
-                    lastTrain = trainNo;
-                } else {
-                    seqCounter++;
-                }
-
-                trainNo = internPool.computeIfAbsent(trainNo, k -> k);
-                trainName = internPool.computeIfAbsent(trainName, k -> k);
-                stationCode = internPool.computeIfAbsent(stationCode, k -> k);
-                arrival = internPool.computeIfAbsent(arrival, k -> k);
-                departure = internPool.computeIfAbsent(departure, k -> k);
-                runsOn = internPool.computeIfAbsent(runsOn, k -> k);
-
-                TrainSchedule ts = new TrainSchedule();
-                ts.setTrainNumber(trainNo);
-                ts.setTrainName(trainName);
-                ts.setStationCode(stationCode);
-                ts.setArrivalTime(arrival);
-                ts.setDepartureTime(departure);
-                ts.setDayCount(day);
-                ts.setStopSequence(seqCounter);
-                ts.setRunsOn(runsOn);
-
-                tempSched.computeIfAbsent(trainNo, k -> new ArrayList<>(24)).add(ts);
-                tempStTrains.computeIfAbsent(stationCode, k -> new HashSet<>(8)).add(trainNo);
             }
 
-            scheduleCache.putAll(tempSched);
-            stationToTrainsCache.putAll(tempStTrains);
-            System.out.println("[RADAR CACHE] Stream-loaded ALL " + scheduleCache.size() + " trains & " + stationCache.size() + " stations into RAM!");
+            if (inputStream == null) {
+                System.out.println("[RADAR CACHE] schedules.json not found on disk or classpath; falling back to DB...");
+                List<TrainSchedule> dbAll = scheduleRepo.findAll();
+                for (TrainSchedule ts : dbAll) {
+                    scheduleCache.computeIfAbsent(ts.getTrainNumber(), k -> new ArrayList<>(24)).add(ts);
+                    stationToTrainsCache.computeIfAbsent(ts.getStationCode(), k -> new HashSet<>(8)).add(ts.getTrainNumber());
+                }
+                System.out.println("[RADAR CACHE] Loaded " + scheduleCache.size() + " trains from DB fallback.");
+                return;
+            }
+
+            try (java.io.InputStream is = inputStream; JsonParser parser = new JsonFactory().createParser(is)) {
+                if (parser.nextToken() != JsonToken.START_ARRAY) return;
+
+                Map<String, List<TrainSchedule>> tempSched = new HashMap<>(13000);
+                Map<String, Set<String>> tempStTrains = new HashMap<>(9500);
+                Map<String, String> internPool = new HashMap<>(25000);
+                int seqCounter = 0;
+                String lastTrain = "";
+
+                while (parser.nextToken() == JsonToken.START_OBJECT) {
+                    String trainNo = "";
+                    String trainName = "";
+                    String stationCode = "";
+                    String arrival = "None";
+                    String departure = "None";
+                    String runsOn = "DAILY";
+                    int day = 1;
+
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        String field = parser.getCurrentName();
+                        parser.nextToken();
+                        if (field == null) continue;
+                        switch (field) {
+                            case "train_number" -> trainNo = parser.getValueAsString("");
+                            case "train_name" -> trainName = parser.getValueAsString("");
+                            case "station_code" -> stationCode = parser.getValueAsString("");
+                            case "arrival" -> arrival = parser.getValueAsString("None");
+                            case "departure" -> departure = parser.getValueAsString("None");
+                            case "day" -> day = parser.getValueAsInt(1);
+                            case "runs_on" -> runsOn = parser.getValueAsString("DAILY");
+                        }
+                    }
+
+                    if (trainNo.isEmpty() || stationCode.isEmpty()) continue;
+                    if (!trainNo.equals(lastTrain)) {
+                        seqCounter = 1;
+                        lastTrain = trainNo;
+                    } else {
+                        seqCounter++;
+                    }
+
+                    trainNo = internPool.computeIfAbsent(trainNo, k -> k);
+                    trainName = internPool.computeIfAbsent(trainName, k -> k);
+                    stationCode = internPool.computeIfAbsent(stationCode, k -> k);
+                    arrival = internPool.computeIfAbsent(arrival, k -> k);
+                    departure = internPool.computeIfAbsent(departure, k -> k);
+                    runsOn = internPool.computeIfAbsent(runsOn, k -> k);
+
+                    TrainSchedule ts = new TrainSchedule();
+                    ts.setTrainNumber(trainNo);
+                    ts.setTrainName(trainName);
+                    ts.setStationCode(stationCode);
+                    ts.setArrivalTime(arrival);
+                    ts.setDepartureTime(departure);
+                    ts.setDayCount(day);
+                    ts.setStopSequence(seqCounter);
+                    ts.setRunsOn(runsOn);
+
+                    tempSched.computeIfAbsent(trainNo, k -> new ArrayList<>(24)).add(ts);
+                    tempStTrains.computeIfAbsent(stationCode, k -> new HashSet<>(8)).add(trainNo);
+                }
+
+                scheduleCache.putAll(tempSched);
+                stationToTrainsCache.putAll(tempStTrains);
+                System.out.println("[RADAR CACHE] Stream-loaded ALL " + scheduleCache.size() + " trains & " + stationCache.size() + " stations into RAM!");
+            }
         } catch (Exception e) {
             System.err.println("[RADAR CACHE ERROR] " + e.getMessage());
         }
     }
-
     public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
         ensureCaches();
         if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
@@ -675,5 +695,27 @@ public class LiveRadarService {
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    public java.util.List<java.util.Map<String, Object>> getTrainStopsForRoute(String trainNumber) {
+        ensureCaches();
+        List<TrainSchedule> stops = scheduleCache.get(trainNumber.trim().toUpperCase());
+        if (stops == null) return Collections.emptyList();
+        java.util.List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        for (TrainSchedule ts : stops) {
+            Station st = stationCache.get(ts.getStationCode());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("trainNumber", ts.getTrainNumber());
+            m.put("trainName", ts.getTrainName());
+            m.put("stationCode", ts.getStationCode());
+            m.put("stationName", st != null ? st.getName() : ts.getStationCode());
+            m.put("latitude", st != null ? st.getLatitude() : null);
+            m.put("longitude", st != null ? st.getLongitude() : null);
+            m.put("arrivalTime", ts.getArrivalTime());
+            m.put("departureTime", ts.getDepartureTime());
+            m.put("dayCount", ts.getDayCount());
+            out.add(m);
+        }
+        return out;
     }
 }
