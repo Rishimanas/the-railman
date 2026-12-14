@@ -437,6 +437,8 @@
     .hidden {
       display: none !important;
     }
+    .hud-tabs, .mode-tabs, #routePanel, #routeSearchBox, #fromInput, #toInput, #routeResults { display: none !important; }
+    #trainPanel, #trainSearchBox { display: block !important; }
   </style>
 </head>
 <body>
@@ -485,11 +487,9 @@
     <!-- Source -> Destination -->
     <div id="formS2S">
       <div class="input-wrap">
-        <input type="text" id="fromStation" class="input-field" placeholder="From Station (e.g. BRAHMAPUR, BAM)" autocomplete="off" />
         <div class="autocomplete-list" id="fromList"></div>
       </div>
       <div class="input-wrap">
-        <input type="text" id="toStation" class="input-field" placeholder="To Station (e.g. BHUBANESWAR, BBS)" autocomplete="off" />
         <div class="autocomplete-list" id="toList"></div>
       </div>
       <div class="action-row">
