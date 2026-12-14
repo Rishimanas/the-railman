@@ -488,12 +488,12 @@
 
     const tileLayers = {
       clean: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-        maxZoom: 16
+        attribution: 'Base &copy; Esri | Tracks &copy; OpenRailwayMap',
+        maxZoom: 18
       }),
       dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-        maxZoom: 16
+        attribution: 'Base &copy; Esri | Tracks &copy; OpenRailwayMap',
+        maxZoom: 18
       }),
       street: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
@@ -501,12 +501,26 @@
       })
     };
 
+    // All-India Railway Track Network Overlay (highlights Indian Railways lines instead of highways)
+    const railwayTracksLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+      subdomains: ['a', 'b', 'c'],
+      maxZoom: 19,
+      opacity: 0.88,
+      zIndex: 250
+    });
+
     let currentTileLayer = tileLayers.clean.addTo(map);
+    railwayTracksLayer.addTo(map);
     let stationDotMode = 'auto'; // 'auto' | 'off'
 
     function setMapStyle(style) {
       map.removeLayer(currentTileLayer);
       currentTileLayer = tileLayers[style].addTo(map);
+      if (style === 'street') {
+        if (map.hasLayer(railwayTracksLayer)) map.removeLayer(railwayTracksLayer);
+      } else {
+        if (!map.hasLayer(railwayTracksLayer)) railwayTracksLayer.addTo(map);
+      }
       document.getElementById('btnStyleClean').classList.toggle('active', style === 'clean');
       document.getElementById('btnStyleDark').classList.toggle('active', style === 'dark');
       document.getElementById('btnStyleStreet').classList.toggle('active', style === 'street');
@@ -606,11 +620,11 @@
     bindAutocomplete('fromStation', 'fromList', code => selectedFromCode = code);
     bindAutocomplete('toStation', 'toList', code => selectedToCode = code);
 
-    // 1. Zoom-Smart Station Dots (only visible at zoom >= 9 so wide map stays super clean)
+    // 1. Station-Oriented Railway Nodes & Code Labels across All India
     async function refreshViewportStations() {
       try {
         const z = map.getZoom();
-        if (stationDotMode === 'off' || z < 9) {
+        if (stationDotMode === 'off' || z < 7) {
           viewportStationsLayer.clearLayers();
           return;
         }
@@ -621,17 +635,36 @@
         const stations = await res.json();
         viewportStationsLayer.clearLayers();
 
-        const dotRadius = z >= 11 ? 4.5 : 3;
-        stations.slice(0, 220).forEach(st => {
+        const maxNodes = z >= 10 ? 280 : (z >= 8 ? 140 : 65);
+        const dotRadius = z >= 11 ? 5 : (z >= 9 ? 3.8 : 2.8);
+        const placedLabels = new Set();
+
+        stations.slice(0, maxNodes).forEach(st => {
           if (!st.latitude || !st.longitude) return;
-          L.circleMarker([st.latitude, st.longitude], {
-            radius: dotRadius,
+          const isJunction = (st.name || '').toUpperCase().includes('JN') || (st.name || '').toUpperCase().includes('TERMINUS') || (st.name || '').toUpperCase().includes('CENTRAL');
+          const marker = L.circleMarker([st.latitude, st.longitude], {
+            radius: isJunction ? dotRadius + 1.2 : dotRadius,
             color: '#0f172a',
-            fillColor: '#facc15',
-            fillOpacity: 0.9,
+            fillColor: isJunction ? '#38bdf8' : '#facc15',
+            fillOpacity: 0.95,
             weight: 1.5
-          }).bindTooltip(`${st.name} (${st.code})`, { direction: 'top' })
+          }).bindTooltip(`🚉 ${st.name} (${st.code})`, { direction: 'top' })
             .addTo(viewportStationsLayer);
+
+          // Show clean station code tags on map at zoom >= 9 without overlap
+          if (z >= 9) {
+            const pt = map.latLngToContainerPoint([st.latitude, st.longitude]);
+            const key = `${Math.floor(pt.x / 72)}_${Math.floor(pt.y / 28)}`;
+            if (!placedLabels.has(key)) {
+              placedLabels.add(key);
+              const codeIcon = L.divIcon({
+                className: '',
+                html: `<div style="font-size:9.5px;font-weight:800;color:#0f172a;background:rgba(255,255,255,0.82);border:1px solid rgba(15,23,42,0.28);border-radius:4px;padding:0px 3px;pointer-events:none;white-space:nowrap;">${st.code}</div>`,
+                iconAnchor: [-6, 6]
+              });
+              L.marker([st.latitude, st.longitude], { icon: codeIcon, interactive: false }).addTo(viewportStationsLayer);
+            }
+          }
         });
       } catch (e) {}
     }
