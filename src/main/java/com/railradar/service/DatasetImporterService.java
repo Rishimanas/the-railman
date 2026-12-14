@@ -60,12 +60,11 @@ public class DatasetImporterService {
                     try (JsonParser parser = factory.createParser(stFile)) {
                         while (parser.nextToken() != null) {
                             if (parser.currentToken() == JsonToken.FIELD_NAME && "features".equals(parser.getCurrentName())) {
-                                parser.nextToken(); // START_ARRAY
+                                parser.nextToken();
                                 while (parser.nextToken() == JsonToken.START_OBJECT) {
                                     JsonNode feat = mapper.readTree(parser);
                                     JsonNode props = feat.path("properties");
-                                    JsonNode geom = feat.path("geometry");
-                                    JsonNode coords = geom.path("coordinates");
+                                    JsonNode coords = feat.path("geometry").path("coordinates");
 
                                     String code = props.path("code").asText("").trim().toUpperCase();
                                     String name = props.path("name").asText("").trim();
@@ -108,14 +107,10 @@ public class DatasetImporterService {
                 }
             }
 
-            // Immediately seed 2026 TAG Vande Bharat, Sleeper & Amrit Bharat routes
-            patchService.seedVerified2026Trains();
-
-            if (scheduleRepo.count() <= 200) {
+            if (scheduleRepo.count() == 0) {
                 File schedFile = new File("data/schedules.json");
                 if (schedFile.exists()) {
-                    Set<String> preSeeded = patchService.getSeededTrainNumbers();
-                    Map<String, Integer> seqMap = new HashMap<>(12000);
+                    Map<String, Integer> seqMap = new HashMap<>(15000);
                     List<TrainSchedule> batch = new ArrayList<>(500);
                     int totalStops = 0;
 
@@ -141,7 +136,7 @@ public class DatasetImporterService {
                                 }
                                 String cleanTrain = trainNo.trim();
                                 String cleanSt = stationCode.trim().toUpperCase();
-                                if (!cleanTrain.isEmpty() && !cleanSt.isEmpty() && !preSeeded.contains(cleanTrain)) {
+                                if (!cleanTrain.isEmpty() && !cleanSt.isEmpty()) {
                                     int seq = seqMap.getOrDefault(cleanTrain, 0) + 1;
                                     seqMap.put(cleanTrain, seq);
 
@@ -179,8 +174,8 @@ public class DatasetImporterService {
                         totalStops += chunk.size();
                     }
                     seqMap.clear();
-                    System.out.println("Imported All Train Schedules: " + totalStops);
-                    patchService.patchLegacyTrains();
+                    System.out.println("Imported All 2026 NTES Train Schedules: " + totalStops);
+                    patchService.seedVerified2026Trains();
                 }
             }
         } catch (Exception e) {
