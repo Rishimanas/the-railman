@@ -384,16 +384,26 @@ public class LiveRadarService {
 
     private boolean isTrainRunningToday(String trainNo, int stopDayCount, String scheduleRunsOn) {
         if (cancelledToday.contains(trainNo)) return false;
+        if (scheduleRunsOn == null || scheduleRunsOn.isBlank()) return true;
+
+        String raw = scheduleRunsOn.trim().toUpperCase();
+        if (raw.equals("DAILY") || raw.equals("ALL") || raw.equals("1111111") || raw.equals("YYYYYYY")) return true;
 
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
-        DayOfWeek originDay = originDate.getDayOfWeek();
+        DayOfWeek originDay = originDate.getDayOfWeek(); // MON=1 .. SUN=7
+        int dayIdx0 = originDay.getValue() - 1;
         String shortDay = originDay.name().substring(0, 3);
 
-        String runDays = (scheduleRunsOn != null && !scheduleRunsOn.isBlank())
-                ? scheduleRunsOn.toUpperCase()
-                : "MON,TUE,WED,THU,FRI,SAT,SUN";
-        return runDays.contains(shortDay);
+        if (raw.contains(shortDay)) return true;
+
+        // Handle 7-char bitmasks like "1010101" or "YNYNYNY" or "M-W-F--"
+        String compact = raw.replaceAll("[^A-Z0-9-]", "");
+        if (compact.length() == 7) {
+            char c = compact.charAt(dayIdx0);
+            return c == '1' || c == 'Y' || c == shortDay.charAt(0);
+        }
+        return true;
     }
 
     private boolean isScheduledHalt(TrainSchedule st) {
@@ -420,11 +430,9 @@ public class LiveRadarService {
         int effectiveNowSec = (nowSec - (delayMins * 60) + 86400) % 86400;
         int n = allStops.size();
 
-        // Build continuous multi-day timeline in seconds from Day 1 00:00
         Long[] absArr = new Long[n];
         Long[] absDep = new Long[n];
         long prevTime = -1;
-        int inferredDayOffset = 0;
 
         for (int i = 0; i < n; i++) {
             TrainSchedule st = allStops.get(i);
@@ -433,19 +441,16 @@ public class LiveRadarService {
             Integer dSec = parseTimeSeconds(st.getDepartureTime());
 
             if (aSec != null) {
-                long candidate = dayIdx * 86400L + aSec;
-                while (prevTime != -1 && candidate < prevTime) candidate += 86400L;
-                absArr[i] = candidate;
-                prevTime = candidate;
+                long cand = dayIdx * 86400L + aSec;
+                while (prevTime != -1 && cand < prevTime) cand += 86400L;
+                absArr[i] = cand;
+                prevTime = cand;
             }
             if (dSec != null) {
-                long candidate = Math.max(dayIdx, inferredDayOffset) * 86400L + dSec;
-                while (prevTime != -1 && candidate < prevTime) candidate += 86400L;
-                absDep[i] = candidate;
-                prevTime = candidate;
-            }
-            if (prevTime != -1) {
-                inferredDayOffset = (int) (prevTime / 86400L);
+                long cand = dayIdx * 86400L + dSec;
+                while (prevTime != -1 && cand < prevTime) cand += 86400L;
+                absDep[i] = cand;
+                prevTime = cand;
             }
         }
 
@@ -467,14 +472,18 @@ public class LiveRadarService {
             }
         }
 
+        for (int i = 0; i < n; i++) {
+            if (absArr[i] == null) absArr[i] = anchor[i];
+            if (absDep[i] == null) absDep[i] = anchor[i];
+        }
+
         int maxJourneyDays = Math.min(5, (int) ((prevTime > 0 ? prevTime : 86400L) / 86400L) + 1);
 
-        // Check each possible origin-day instance of this train (Day 1 = started today, Day 2 = started yesterday, etc.)
         for (int dOffset = 0; dOffset < maxJourneyDays; dOffset++) {
             long queryTimelineSec = dOffset * 86400L + effectiveNowSec;
             if (!isTrainRunningToday(trainNumber, dOffset + 1, allStops.get(0).getRunsOn())) continue;
 
-            // 1. Check if train is currently STANDING at a scheduled halt
+            // 1. Standing at a scheduled halt
             for (int i = 0; i < n; i++) {
                 if (absArr[i] != null && absDep[i] != null && absDep[i] > absArr[i]) {
                     if (queryTimelineSec >= absArr[i] && queryTimelineSec <= absDep[i]) {
@@ -510,10 +519,10 @@ public class LiveRadarService {
                 }
             }
 
-            // 2. Check moving segments between consecutive stations
+            // 2. Moving between station i and station i+1
             for (int i = 0; i < n - 1; i++) {
-                Long t1 = (absDep[i] != null) ? absDep[i] : anchor[i];
-                Long t2 = (absArr[i + 1] != null) ? absArr[i + 1] : anchor[i + 1];
+                Long t1 = absDep[i];
+                Long t2 = absArr[i + 1];
                 if (t1 == null || t2 == null || t2 < t1) continue;
 
                 if (queryTimelineSec >= t1 && queryTimelineSec <= t2) {
