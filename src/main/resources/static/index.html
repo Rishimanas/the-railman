@@ -30,8 +30,8 @@
       left: 16px;
       width: 376px;
       max-width: calc(100vw - 32px);
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(14px);
+      background: rgba(15, 23, 42, 0.97);
+      /* GPU fast panel */
       border: 1px solid rgba(56, 189, 248, 0.25);
       border-radius: 16px;
       padding: 15px;
@@ -219,8 +219,8 @@
       right: 16px;
       display: flex;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.9);
-      backdrop-filter: blur(12px);
+      background: rgba(15, 23, 42, 0.97);
+      /* GPU fast toolbar */
       border: 1px solid rgba(56, 189, 248, 0.25);
       padding: 5px;
       border-radius: 12px;
@@ -257,8 +257,8 @@
       left: 16px;
       width: 376px;
       max-width: calc(100vw - 32px);
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(14px);
+      background: rgba(15, 23, 42, 0.97);
+      /* GPU fast panel */
       border: 1px solid rgba(56, 189, 248, 0.25);
       border-radius: 16px;
       padding: 14px 16px;
@@ -354,7 +354,7 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      will-change: transform; contain: layout style;
     }
 
     .train-pill.express {
@@ -649,11 +649,11 @@
     bindAutocomplete('fromStation', 'fromList', code => selectedFromCode = code);
     bindAutocomplete('toStation', 'toList', code => selectedToCode = code);
 
-    // 1. Station-Oriented Railway Nodes & Code Labels across All India
+    // 1. Lightweight Canvas-Rendered Station Nodes (zero DOM bloat for 60fps panning)
     async function refreshViewportStations() {
       try {
         const z = map.getZoom();
-        if (stationDotMode === 'off' || z < 7) {
+        if (stationDotMode === 'off' || z < 8) {
           viewportStationsLayer.clearLayers();
           return;
         }
@@ -664,36 +664,21 @@
         const stations = await res.json();
         viewportStationsLayer.clearLayers();
 
-        const maxNodes = z >= 10 ? 280 : (z >= 8 ? 140 : 65);
-        const dotRadius = z >= 11 ? 5 : (z >= 9 ? 3.8 : 2.8);
-        const placedLabels = new Set();
+        const maxNodes = z >= 10 ? 180 : 90;
+        const dotRadius = z >= 11 ? 4.5 : 3.2;
 
         stations.slice(0, maxNodes).forEach(st => {
           if (!st.latitude || !st.longitude) return;
-          const isJunction = (st.name || '').toUpperCase().includes('JN') || (st.name || '').toUpperCase().includes('TERMINUS') || (st.name || '').toUpperCase().includes('CENTRAL');
-          const marker = L.circleMarker([st.latitude, st.longitude], {
-            radius: isJunction ? dotRadius + 1.2 : dotRadius,
+          const upper = (st.name || '').toUpperCase();
+          const isJunction = upper.includes('JN') || upper.includes('TERMINUS') || upper.includes('CENTRAL');
+          L.circleMarker([st.latitude, st.longitude], {
+            radius: isJunction ? dotRadius + 1 : dotRadius,
             color: '#0f172a',
             fillColor: isJunction ? '#38bdf8' : '#facc15',
-            fillOpacity: 0.95,
-            weight: 1.5
-          }).bindTooltip(`🚉 ${st.name} (${st.code})`, { direction: 'top' })
+            fillOpacity: 0.92,
+            weight: 1.2
+          }).bindTooltip(`${st.name} (${st.code})`, { direction: 'top' })
             .addTo(viewportStationsLayer);
-
-          // Show clean station code tags on map at zoom >= 9 without overlap
-          if (z >= 9) {
-            const pt = map.latLngToContainerPoint([st.latitude, st.longitude]);
-            const key = `${Math.floor(pt.x / 72)}_${Math.floor(pt.y / 28)}`;
-            if (!placedLabels.has(key)) {
-              placedLabels.add(key);
-              const codeIcon = L.divIcon({
-                className: '',
-                html: `<div style="font-size:9.5px;font-weight:800;color:#0f172a;background:rgba(255,255,255,0.82);border:1px solid rgba(15,23,42,0.28);border-radius:4px;padding:0px 3px;pointer-events:none;white-space:nowrap;">${st.code}</div>`,
-                iconAnchor: [-6, 6]
-              });
-              L.marker([st.latitude, st.longitude], { icon: codeIcon, interactive: false }).addTo(viewportStationsLayer);
-            }
-          }
         });
       } catch (e) {}
     }
