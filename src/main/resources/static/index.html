@@ -389,6 +389,22 @@
       opacity: 0.9;
     }
 
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.96) !important;
+      color: #f8fafc !important;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px !important;
+      box-shadow: 0 12px 30px rgba(2, 6, 23, 0.65) !important;
+    }
+    .leaflet-popup-tip {
+      background: rgba(15, 23, 42, 0.96) !important;
+    }
+    .leaflet-popup-content {
+      margin: 11px 14px !important;
+      font-size: 12px !important;
+      line-height: 1.45 !important;
+      min-width: 215px;
+    }
     .hidden {
       display: none !important;
     }
@@ -627,7 +643,46 @@
       return 'express';
     }
 
-    // 2. Anti-Overlap Smart Train Pills
+    const liveTrainCache = {};
+
+    function buildTrainPopupHtml(t) {
+      const stName = t.crossingStationName || t.nearestStationName || 'En Route';
+      const stCode = t.crossingStationCode || t.nearestStationCode || '';
+      const dist = (t.crossingDistanceKm !== undefined && t.crossingDistanceKm !== null) ? t.crossingDistanceKm : (t.distanceKm || 0);
+      const status = t.crossingStatus || (dist <= 1.5 ? 'Crossing Now' : 'Passing Near');
+      const delayBadge = t.delayMinutes > 0
+        ? `<span style="color:#fca5a5;font-weight:700;">+${t.delayMinutes}m Late</span>`
+        : `<span style="color:#4ade80;font-weight:700;">On Time</span>`;
+
+      return `
+        <div style="font-weight:800;font-size:13px;color:#38bdf8;margin-bottom:4px;">
+          ${t.trainNumber} • ${t.trainName || 'Express'}
+        </div>
+        <div style="color:#e2e8f0;margin-bottom:3px;">
+          📍 <b>Present Location:</b> ${status} <b>${stName}</b> ${stCode ? '(' + stCode + ')' : ''}
+        </div>
+        <div style="color:#cbd5e1;margin-bottom:4px;">
+          📏 <b>Distance to Station:</b> <span style="color:#facc15;font-weight:700;">${dist} km</span> (all stations)
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(148,163,184,0.2);padding-top:4px;font-size:11px;color:#94a3b8;">
+          <span>${t.sectionFromCode || ''} → ${t.sectionToCode || ''}</span>
+          ${delayBadge}
+        </div>
+      `;
+    }
+
+    function openInstantTrainPopup(trainNo) {
+      const cached = liveTrainCache[trainNo];
+      if (cached && cached.lat && cached.lng) {
+        L.popup({ offset: [0, -8], closeButton: true })
+          .setLatLng([cached.lat, cached.lng])
+          .setContent(buildTrainPopupHtml(cached))
+          .openOn(map);
+      }
+      trackSingleTrain(trainNo, false);
+    }
+
+    // 2. Anti-Overlap Smart Train Pills with Instant Tap Popup
     async function refreshLiveRadarTrains() {
       try {
         const b = map.getBounds();
@@ -643,9 +698,9 @@
 
         trains.forEach(t => {
           if (!t.lat || !t.lng) return;
+          liveTrainCache[t.trainNumber] = t;
           if (activeTrainNo && t.trainNumber === activeTrainNo) return;
 
-          // Screen-space grid collision check so pills never pile up on top of each other
           const pt = map.latLngToContainerPoint([t.lat, t.lng]);
           const cellW = showFullName ? 145 : 64;
           const cellH = 26;
@@ -660,7 +715,7 @@
 
           const icon = L.divIcon({
             className: '',
-            html: `<div class="train-pill ${catClass}" title="${t.trainNumber} • ${t.trainName}" onclick="trackSingleTrain('${t.trainNumber}', true)"><span class="pill-dot"></span>${label}</div>`,
+            html: `<div class="train-pill ${catClass}" title="${t.trainNumber} • ${t.trainName}" onclick="openInstantTrainPopup('${t.trainNumber}')"><span class="pill-dot"></span>${label}</div>`,
             iconAnchor: [anchorX, 11]
           });
           L.marker([t.lat, t.lng], { icon }).addTo(liveTrainsLayer);
@@ -718,13 +773,25 @@
       if (num) trackSingleTrain(num, true);
     }
 
-    // 4. Track Selected Train
+    // 4. Track Selected Train (instant from cache, then async route overlay)
     async function trackSingleTrain(trainNo, fitMap = true) {
       activeTrainNo = trainNo;
       const delayChip = document.getElementById('delayChip');
-      delayChip.style.display = 'none';
-      document.getElementById('statusTitle').textContent = `Locating Train ${trainNo}...`;
-      document.getElementById('statusSub').textContent = 'Fetching route & live telemetry...';
+      const cached = liveTrainCache[trainNo];
+      if (cached) {
+        const stName = cached.crossingStationName || cached.nearestStationName || 'En Route';
+        const stCode = cached.crossingStationCode || cached.nearestStationCode || '';
+        const dist = cached.crossingDistanceKm ?? cached.distanceKm ?? 0;
+        delayChip.style.display = 'inline-block';
+        delayChip.textContent = cached.delayMinutes > 0 ? `+${cached.delayMinutes}m Late` : 'On Time';
+        delayChip.className = cached.delayMinutes > 0 ? 'delay-chip late' : 'delay-chip ontime';
+        document.getElementById('statusTitle').textContent = `${cached.trainNumber} • ${cached.trainName}`;
+        document.getElementById('statusSub').textContent = `${cached.crossingStatus || 'Passing'} ${stName} (${stCode}) • ${dist} km from station`;
+      } else {
+        delayChip.style.display = 'none';
+        document.getElementById('statusTitle').textContent = `Locating Train ${trainNo}...`;
+        document.getElementById('statusSub').textContent = 'Fetching route & live telemetry...';
+      }
 
       try {
         const [liveRes, routeRes] = await Promise.all([
@@ -787,7 +854,11 @@
             html: `<div class="train-pill selected"><span class="pill-dot"></span>${livePos.trainNumber} • ${livePos.trainName}</div>`,
             iconAnchor: [65, 13]
           });
-          selectedTrainMarker = L.marker([livePos.lat, livePos.lng], { icon, zIndexOffset: 2000 }).addTo(map);
+          liveTrainCache[livePos.trainNumber] = livePos;
+          selectedTrainMarker = L.marker([livePos.lat, livePos.lng], { icon, zIndexOffset: 2000 })
+            .bindPopup(buildTrainPopupHtml(livePos), { offset: [0, -8] })
+            .addTo(map);
+          if (!fitMap) selectedTrainMarker.openPopup();
           if (fitMap) map.setView([livePos.lat, livePos.lng], 9);
 
           const stName = livePos.crossingStationName || livePos.nearestStationName || livePos.sectionToName || 'En Route';
