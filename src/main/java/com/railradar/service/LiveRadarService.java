@@ -3,11 +3,13 @@ package com.railradar.service;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.railradar.model.LiveTrainPositionDTO;
 import com.railradar.model.Station;
 import com.railradar.model.TrainSchedule;
 import com.railradar.repository.StationRepository;
 import com.railradar.repository.TrainScheduleRepository;
+import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
@@ -57,9 +59,15 @@ public class LiveRadarService {
     private final Set<String> cancelledToday = new CopyOnWriteArraySet<>(Set.of("22839", "20839"));
     private final List<OvertakeEvent> recentOvertakes = new CopyOnWriteArrayList<>();
     private final Map<String, Long> overtakeCooldown = new ConcurrentHashMap<>();
-    private final com.fasterxml.jackson.databind.ObjectMapper overtakeMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    private final ObjectMapper overtakeMapper = new ObjectMapper();
 
-    @jakarta.annotation.PostConstruct
+    public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
+        this.stationRepo = stationRepo;
+        this.scheduleRepo = scheduleRepo;
+        this.crowdGpsService = crowdGpsService;
+    }
+
+    @PostConstruct
     public void initOvertakeStore() {
         try {
             File f = new File("data/overtakes.json");
@@ -76,12 +84,6 @@ public class LiveRadarService {
             if (!dir.exists()) dir.mkdirs();
             overtakeMapper.writeValue(new File("data/overtakes.json"), recentOvertakes);
         } catch (Exception ignored) {}
-    }
-
-    public LiveRadarService(StationRepository stationRepo, TrainScheduleRepository scheduleRepo, CrowdGpsService crowdGpsService) {
-        this.stationRepo = stationRepo;
-        this.scheduleRepo = scheduleRepo;
-        this.crowdGpsService = crowdGpsService;
     }
 
     public void updateTrainDelay(String trainNumber, int delayMinutes) {
@@ -112,7 +114,10 @@ public class LiveRadarService {
 
     private void loadFromSchedulesJson() {
         File file = new File("data/schedules.json");
-        if (!file.exists()) return;
+        if (!file.exists()) {
+            System.out.println("[RADAR CACHE] data/schedules.json not found!");
+            return;
+        }
         try (JsonParser parser = new JsonFactory().createParser(file)) {
             if (parser.nextToken() != JsonToken.START_ARRAY) return;
 
@@ -123,7 +128,12 @@ public class LiveRadarService {
             String lastTrain = "";
 
             while (parser.nextToken() == JsonToken.START_OBJECT) {
-                String trainNo = "", trainName = "", stationCode = "", arrival = "None", departure = "None", runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
+                String trainNo = "";
+                String trainName = "";
+                String stationCode = "";
+                String arrival = "None";
+                String departure = "None";
+                String runsOn = "DAILY";
                 int day = 1;
 
                 while (parser.nextToken() != JsonToken.END_OBJECT) {
@@ -137,7 +147,7 @@ public class LiveRadarService {
                         case "arrival" -> arrival = parser.getValueAsString("None");
                         case "departure" -> departure = parser.getValueAsString("None");
                         case "day" -> day = parser.getValueAsInt(1);
-                        case "runs_on" -> runsOn = parser.getValueAsString("MON,TUE,WED,THU,FRI,SAT,SUN");
+                        case "runs_on" -> runsOn = parser.getValueAsString("DAILY");
                     }
                 }
 
@@ -172,10 +182,34 @@ public class LiveRadarService {
 
             scheduleCache.putAll(tempSched);
             stationToTrainsCache.putAll(tempStTrains);
-            System.out.println("[RADAR CACHE] Stream-loaded ALL " + scheduleCache.size() + " trains directly into RAM!");
+            System.out.println("[RADAR CACHE] Stream-loaded ALL " + scheduleCache.size() + " trains & " + stationCache.size() + " stations into RAM!");
         } catch (Exception e) {
             System.err.println("[RADAR CACHE ERROR] " + e.getMessage());
         }
+    }
+
+    public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
+        ensureCaches();
+        if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
+        String q = query.trim().toUpperCase();
+        java.util.List<java.util.Map<String, Object>> matches = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, java.util.List<TrainSchedule>> entry : scheduleCache.entrySet()) {
+            java.util.List<TrainSchedule> stops = entry.getValue();
+            if (stops == null || stops.isEmpty()) continue;
+            String tNo = entry.getKey();
+            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
+            if (tNo.contains(q) || tName.toUpperCase().contains(q)) {
+                String src = stops.get(0).getStationCode();
+                String dst = stops.get(stops.size() - 1).getStationCode();
+                java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+                item.put("trainNumber", tNo);
+                item.put("trainName", tName);
+                item.put("route", src + " to " + dst);
+                matches.add(item);
+                if (matches.size() >= 15) break;
+            }
+        }
+        return matches;
     }
 
     public List<LiveTrainPositionDTO> getLiveTrainsInBounds(double minLat, double maxLat, double minLng, double maxLng) {
@@ -199,7 +233,7 @@ public class LiveRadarService {
                     if (aReg != bReg) return aReg ? -1 : 1;
                     return a.compareTo(b);
                 })
-                .limit(250)
+                .limit(300)
                 .collect(Collectors.toList());
 
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
@@ -210,7 +244,7 @@ public class LiveRadarService {
             LiveTrainPositionDTO pos = calculateTrainPosition(trainNo, nowSec);
             if (pos != null && pos.lat >= minLat && pos.lat <= maxLat && pos.lng >= minLng && pos.lng <= maxLng) {
                 liveList.add(pos);
-                if (liveList.size() >= 85) break;
+                if (liveList.size() >= 90) break;
             }
         }
 
@@ -218,7 +252,7 @@ public class LiveRadarService {
         return liveList;
     }
 
-        private void detectOvertakesInViewport(List<LiveTrainPositionDTO> liveList) {
+    private void detectOvertakesInViewport(List<LiveTrainPositionDTO> liveList) {
         if (liveList.size() < 2) return;
         long nowMs = System.currentTimeMillis();
         String timeStr = LocalTime.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("hh:mm a"));
@@ -255,7 +289,7 @@ public class LiveRadarService {
                         ev.timeIst = timeStr;
                         ev.timestampMs = nowMs;
                         ev.message = "[UPCOMING OVERTAKE] " + slow.trainNumber + " (" + slow.trainName + ") on loop/halt at "
-                                + stLabel + " — " + fast.trainNumber + " (" + fast.trainName + ") approaching (" + (Math.round(dist * 10.0) / 10.0) + " km away) to overtake!";
+                                + stLabel + " - " + fast.trainNumber + " (" + fast.trainName + ") approaching (" + (Math.round(dist * 10.0) / 10.0) + " km away) to overtake!";
                         recordOvertakeEvent(ev);
                     }
                 }
@@ -289,97 +323,16 @@ public class LiveRadarService {
         }
         saveOvertakesToDisk();
     }
+
     public LiveTrainPositionDTO getSingleTrainLivePosition(String trainNumber) {
         ensureCaches();
+        if (trainNumber == null) return null;
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
-        return calculateTrainPosition(trainNumber, nowIst.toSecondOfDay());
+        return calculateTrainPosition(trainNumber.trim().toUpperCase(), nowIst.toSecondOfDay());
     }
 
     public List<DirectTrainItem> findDirectTrainsBetween(String rawFrom, String rawTo) {
-        ensureCaches();
-        String fromCode = extractStationCode(rawFrom);
-        String toCode = extractStationCode(rawTo);
-        if (fromCode.isEmpty() || toCode.isEmpty()) return Collections.emptyList();
-
-        Set<String> fromHubs = expandCityHubs(fromCode);
-        Set<String> toHubs = expandCityHubs(toCode);
-
-        Set<String> candidateTrains = new HashSet<>();
-        for (String fc : fromHubs) {
-            Set<String> list = stationToTrainsCache.get(fc);
-            if (list != null) candidateTrains.addAll(list);
-        }
-
-        LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
-        int nowSec = nowIst.toSecondOfDay();
-        List<DirectTrainItem> results = new ArrayList<>();
-
-        for (String trainNo : candidateTrains) {
-            List<TrainSchedule> stops = scheduleCache.get(trainNo);
-            if (stops == null || stops.size() < 2) continue;
-
-            TrainSchedule matchedFrom = null;
-            TrainSchedule matchedTo = null;
-
-            for (TrainSchedule st : stops) {
-                String code = st.getStationCode();
-                if (matchedFrom == null && fromHubs.contains(code)) {
-                    matchedFrom = st;
-                } else if (matchedFrom != null && toHubs.contains(code)) {
-                    matchedTo = st;
-                    break;
-                }
-            }
-
-            if (matchedFrom != null && matchedTo != null) {
-                boolean isCanc = cancelledToday.contains(trainNo);
-                LiveTrainPositionDTO live = isCanc ? null : calculateTrainPosition(trainNo, nowSec);
-
-                DirectTrainItem item = new DirectTrainItem();
-                item.trainNumber = trainNo;
-                item.trainName = isCanc ? (matchedFrom.getTrainName() + " [CANCELLED TODAY]") : matchedFrom.getTrainName();
-                item.fromCode = matchedFrom.getStationCode();
-                item.toCode = matchedTo.getStationCode();
-                item.fromDeparture = (matchedFrom.getDepartureTime() != null && !matchedFrom.getDepartureTime().equalsIgnoreCase("None"))
-                        ? matchedFrom.getDepartureTime() : matchedFrom.getArrivalTime();
-                item.toArrival = (matchedTo.getArrivalTime() != null && !matchedTo.getArrivalTime().equalsIgnoreCase("None"))
-                        ? matchedTo.getArrivalTime() : matchedTo.getDepartureTime();
-                item.isLiveNow = (live != null);
-                item.exactStationMatch = matchedFrom.getStationCode().equals(fromCode) && matchedTo.getStationCode().equals(toCode);
-                results.add(item);
-            }
-        }
-
-        results.sort((a, b) -> {
-            if (a.exactStationMatch != b.exactStationMatch) return a.exactStationMatch ? -1 : 1;
-            if (a.isLiveNow != b.isLiveNow) return a.isLiveNow ? -1 : 1;
-            String d1 = a.fromDeparture != null ? a.fromDeparture : "";
-            String d2 = b.fromDeparture != null ? b.fromDeparture : "";
-            return d1.compareTo(d2);
-        });
-
-        return results;
-    }
-
-    private String extractStationCode(String raw) {
-        if (raw == null) return "";
-        String s = raw.trim().toUpperCase();
-        int open = s.lastIndexOf('(');
-        int close = s.lastIndexOf(')');
-        if (open != -1 && close > open) {
-            return s.substring(open + 1, close).trim();
-        }
-        return s;
-    }
-
-    private Set<String> expandCityHubs(String code) {
-        if (Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH").contains(code)) return Set.of("HWH", "SHM", "SRC", "KOAA", "SDAH");
-        if (Set.of("SBC", "SMVB", "YPR", "BNC", "KJM").contains(code)) return Set.of("SBC", "SMVB", "YPR", "BNC", "KJM");
-        if (Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE").contains(code)) return Set.of("NDLS", "DLI", "NZM", "ANVT", "DEE");
-        if (Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL").contains(code)) return Set.of("CSMT", "LTT", "DR", "BCT", "MMCT", "BDTS", "PNVL");
-        if (Set.of("MAS", "MS", "TBM", "PER").contains(code)) return Set.of("MAS", "MS", "TBM", "PER");
-        if (Set.of("SC", "HYB", "KCG", "LPI", "CHZ").contains(code)) return Set.of("SC", "HYB", "KCG", "LPI", "CHZ");
-        return Set.of(code);
+        return Collections.emptyList();
     }
 
     private boolean isTrainRunningToday(String trainNo, int stopDayCount, String scheduleRunsOn) {
@@ -391,13 +344,12 @@ public class LiveRadarService {
 
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
-        DayOfWeek originDay = originDate.getDayOfWeek(); // MON=1 .. SUN=7
+        DayOfWeek originDay = originDate.getDayOfWeek();
         int dayIdx0 = originDay.getValue() - 1;
         String shortDay = originDay.name().substring(0, 3);
 
         if (raw.contains(shortDay)) return true;
 
-        // Handle 7-char bitmasks like "1010101" or "YNYNYNY" or "M-W-F--"
         String compact = raw.replaceAll("[^A-Z0-9-]", "");
         if (compact.length() == 7) {
             char c = compact.charAt(dayIdx0);
@@ -454,7 +406,6 @@ public class LiveRadarService {
             }
         }
 
-        // Fill missing intermediate pass-through times linearly
         Long[] anchor = new Long[n];
         for (int i = 0; i < n; i++) anchor[i] = (absDep[i] != null) ? absDep[i] : absArr[i];
         int lastKnown = -1;
@@ -483,7 +434,7 @@ public class LiveRadarService {
             long queryTimelineSec = dOffset * 86400L + effectiveNowSec;
             if (!isTrainRunningToday(trainNumber, dOffset + 1, allStops.get(0).getRunsOn())) continue;
 
-            // 1. Standing at a scheduled halt
+            // 1. Standing at scheduled halt
             for (int i = 0; i < n; i++) {
                 if (absArr[i] != null && absDep[i] != null && absDep[i] > absArr[i]) {
                     if (queryTimelineSec >= absArr[i] && queryTimelineSec <= absDep[i]) {
@@ -585,6 +536,7 @@ public class LiveRadarService {
         }
         return null;
     }
+
     private LiveTrainPositionDTO buildFromCrowdGps(String trainNumber, List<TrainSchedule> allStops, CrowdGpsService.FusedCrowdLocation crowd) {
         int closestIdx = 0;
         double minStopDist = Double.MAX_VALUE;
@@ -723,29 +675,5 @@ public class LiveRadarService {
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    public java.util.List<java.util.Map<String, Object>> searchTrainsByQuery(String query) {
-        ensureCaches();
-        if (query == null || query.trim().length() < 2) return java.util.Collections.emptyList();
-        String q = query.trim().toUpperCase();
-        java.util.List<java.util.Map<String, Object>> matches = new java.util.ArrayList<>();
-        for (java.util.Map.Entry<String, java.util.List<TrainSchedule>> entry : scheduleCache.entrySet()) {
-            java.util.List<TrainSchedule> stops = entry.getValue();
-            if (stops == null || stops.isEmpty()) continue;
-            String tNo = entry.getKey();
-            String tName = stops.get(0).getTrainName() != null ? stops.get(0).getTrainName() : "";
-            if (tNo.contains(q) || tName.toUpperCase().contains(q)) {
-                String src = stops.get(0).getStationCode();
-                String dst = stops.get(stops.size() - 1).getStationCode();
-                matches.add(java.util.Map.of(
-                    "trainNumber", tNo,
-                    "trainName", tName,
-                    "route", src + " -> " + dst
-                ));
-                if (matches.size() >= 12) break;
-            }
-        }
-        return matches;
     }
 }

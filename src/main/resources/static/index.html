@@ -443,11 +443,30 @@
       searchSingleTrain();
     }
 
-    function searchSingleTrain() {
+    async function searchSingleTrain() {
       const raw = document.getElementById('trainInput').value.trim();
       document.getElementById('trainSuggestList').style.display = 'none';
-      if (!raw) return;
-      const tNo = raw.split(/\s+/)[0].replace(/[^0-9A-Za-z]/g, '');
+      if (!raw) {
+        document.getElementById('cardSubtitle').textContent = 'Please type a Train Number (e.g. 12821) or Train Name first.';
+        return;
+      }
+      document.getElementById('cardTitle').textContent = `Searching "${raw}"...`;
+      document.getElementById('cardSubtitle').textContent = 'Checking live radar & schedule database...';
+
+      let tNo = raw.split(/\s+/)[0].replace(/[^0-9A-Za-z]/g, '');
+      // If user typed a train name (not digits), resolve top match from /api/trains/search
+      if (!/^\d{4,5}$/.test(tNo)) {
+        try {
+          const sRes = await fetch('/api/trains/search?q=' + encodeURIComponent(raw));
+          if (sRes.ok) {
+            const list = await sRes.json();
+            if (list && list.length > 0) {
+              tNo = list[0].trainNumber;
+              document.getElementById('trainInput').value = tNo;
+            }
+          }
+        } catch (e) {}
+      }
       selectTrainOnRadar(tNo, true);
     }
 
@@ -516,8 +535,17 @@
             `${stops.length} stops • Departs ${first.stationName || first.stationCode} at ${first.departureTime || '-'} (not running at this hour)`;
           document.getElementById('cardActions').style.display = 'grid';
           if (centerMap && latlngs.length > 0) map.fitBounds(latlngs, { padding: [45, 45] });
+        } else {
+          document.getElementById('cardTitle').textContent = `Train ${trainNumber}`;
+          const badge = document.getElementById('cardBadge');
+          badge.textContent = 'Not Active';
+          badge.style.background = 'rgba(239,68,68,0.22)';
+          badge.style.color = '#fca5a5';
+          document.getElementById('cardSubtitle').textContent = `No active run or schedule found for "${trainNumber}" right now.`;
         }
-      } catch (e) {}
+      } catch (e) {
+        document.getElementById('cardSubtitle').textContent = 'Network error while locating train. Please try again.';
+      }
     }
 
     // 8. On-Board Passenger GPS & Crowdsourced Spotter
