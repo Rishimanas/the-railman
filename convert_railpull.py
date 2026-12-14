@@ -109,6 +109,21 @@ if os.path.exists(trains_path):
                     if rd:
                         train_days[num] = rd
 
+def fmt_time(val):
+    if not val:
+        return "None"
+    s = str(val).strip()
+    if s in ("", "-", "None", "SRC", "DST", "First", "Last"):
+        return "None"
+    if ":" in s:
+        parts = s.split(":")
+        return f"{int(parts[0]):02d}:{int(parts[1]):02d}"
+    digits = "".join(c for c in s if c.isdigit())
+    if not digits:
+        return "None"
+    digits = digits.zfill(4)
+    return f"{int(digits[:-2]):02d}:{int(digits[-2:]):02d}"
+
 schedules = []
 with open(stops_path, "r", encoding="utf-8") as f:
     reader = csv.DictReader(f)
@@ -116,8 +131,8 @@ with open(stops_path, "r", encoding="utf-8") as f:
         tno = (row.get("train") or row.get("train_number") or "").strip()
         scode = (row.get("station_code") or row.get("code") or "").strip().upper()
         sname = (row.get("station_name") or row.get("name") or "").strip()
-        arr = (row.get("arrival") or "None").strip()
-        dep = (row.get("departure") or "None").strip()
+        arr = fmt_time(row.get("arrival"))
+        dep = fmt_time(row.get("departure"))
         day_raw = (row.get("day") or "1").strip()
         if not arr or arr in ("-", "SRC", "First"):
             arr = "None"
