@@ -108,7 +108,7 @@ public class DatasetImporterService {
             }
 
             if (scheduleRepo.count() == 0) {
-                File schedFile = new File("data/schedules.json");
+                File schedFile = new File("data/schedules_skip_h2.json"); // Handled directly by LiveRadarService RAM streamer
                 if (schedFile.exists()) {
                     Map<String, Integer> seqMap = new HashMap<>(15000);
                     List<TrainSchedule> batch = new ArrayList<>(500);
