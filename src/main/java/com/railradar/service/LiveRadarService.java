@@ -171,7 +171,7 @@ public class LiveRadarService {
                         ? matchedFrom.getDepartureTime() : matchedFrom.getArrivalTime();
                 item.toArrival = (matchedTo.getArrivalTime() != null && !matchedTo.getArrivalTime().equalsIgnoreCase("None"))
                         ? matchedTo.getArrivalTime() : matchedTo.getDepartureTime();
-                item.isLiveNow = (live != null);
+                boolean isCanc = cancelledToday.contains(trainNo); item.isLiveNow = (!isCanc && live != null); if (isCanc) item.trainName = item.trainName + " [CANCELLED TODAY]";
                 item.exactStationMatch = matchedFrom.getStationCode().equals(fromCode) && matchedTo.getStationCode().equals(toCode);
                 results.add(item);
             }
@@ -221,25 +221,24 @@ public class LiveRadarService {
         return Set.of(code);
     }
 
-    private boolean isTrainRunningToday(String trainNo, int stopDayCount) {
+    private final Set<String> cancelledToday = new java.util.concurrent.CopyOnWriteArraySet<>(Set.of("22839", "20839"));
+
+    public void setTrainCancelledToday(String trainNumber, boolean cancelled) {
+        if (cancelled) cancelledToday.add(trainNumber.trim());
+        else cancelledToday.remove(trainNumber.trim());
+    }
+
+    private boolean isTrainRunningToday(String trainNo, int stopDayCount, String scheduleRunsOn) {
+        if (cancelledToday.contains(trainNo)) return false;
+
         LocalDate todayIst = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         LocalDate originDate = todayIst.minusDays(Math.max(0, stopDayCount - 1));
         DayOfWeek originDay = originDate.getDayOfWeek();
         String shortDay = originDay.name().substring(0, 3);
 
-        Map<String, String> knownWeekly = Map.ofEntries(
-            Map.entry("12245", "TUE,WED,FRI,SAT,SUN"),
-            Map.entry("12246", "MON,TUE,THU,FRI,SUN"),
-            Map.entry("22853", "TUE"),
-            Map.entry("18507", "MON,THU,FRI"),
-            Map.entry("12871", "MON,THU"),
-            Map.entry("22811", "WED,SUN"),
-            Map.entry("20817", "SAT"),
-            Map.entry("22823", "MON,TUE,THU,FRI"),
-            Map.entry("12277", "MON,TUE,WED,THU,FRI,SAT"),
-            Map.entry("12278", "MON,TUE,WED,THU,FRI,SAT")
-        );
-        String runDays = knownWeekly.getOrDefault(trainNo, "MON,TUE,WED,THU,FRI,SAT,SUN");
+        String runDays = (scheduleRunsOn != null && !scheduleRunsOn.isBlank())
+                ? scheduleRunsOn.toUpperCase()
+                : "MON,TUE,WED,THU,FRI,SAT,SUN";
         return runDays.contains(shortDay);
     }
 
@@ -310,7 +309,7 @@ public class LiveRadarService {
             }
 
             if (inSegment) {
-                if (!isTrainRunningToday(trainNumber, curr.getDayCount())) return null;
+                if (!isTrainRunningToday(trainNumber, curr.getDayCount(), curr.getRunsOn())) return null;
                 Station s1 = stationCache.get(curr.getStationCode());
                 Station s2 = stationCache.get(next.getStationCode());
                 if (s1 == null || s2 == null) continue;

@@ -16,6 +16,9 @@ public class TrainSchedule {
     private String trainName;
     private String stationCode;
     private int stopSequence;
+    private String runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
+    public String getRunsOn() { return runsOn; }
+    public void setRunsOn(String runsOn) { this.runsOn = runsOn; }
     private String arrivalTime;
     private String departureTime;
     private int dayCount;

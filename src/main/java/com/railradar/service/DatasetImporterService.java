@@ -117,7 +117,7 @@ public class DatasetImporterService {
                     try (JsonParser parser = factory.createParser(schedFile)) {
                         if (parser.nextToken() == JsonToken.START_ARRAY) {
                             while (parser.nextToken() == JsonToken.START_OBJECT) {
-                                String trainNo = "", trainName = "", stationCode = "", arrival = "", departure = "";
+                                String trainNo = "", trainName = "", stationCode = "", arrival = "", departure = "", runsOn = "MON,TUE,WED,THU,FRI,SAT,SUN";
                                 int day = 1;
 
                                 while (parser.nextToken() != JsonToken.END_OBJECT) {
@@ -131,6 +131,7 @@ public class DatasetImporterService {
                                         case "arrival" -> arrival = parser.getValueAsString("");
                                         case "departure" -> departure = parser.getValueAsString("");
                                         case "day" -> day = parser.getValueAsInt(1);
+                                        case "runs_on" -> runsOn = parser.getValueAsString("MON,TUE,WED,THU,FRI,SAT,SUN");
                                         default -> parser.skipChildren();
                                     }
                                 }
@@ -148,6 +149,7 @@ public class DatasetImporterService {
                                     ts.setDepartureTime(departure);
                                     ts.setDayCount(day);
                                     ts.setStopSequence(seq);
+                                    ts.setRunsOn(runsOn);
                                     batch.add(ts);
 
                                     if (batch.size() >= 500) {

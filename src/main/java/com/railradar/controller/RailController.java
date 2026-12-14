@@ -226,4 +226,10 @@ public class RailController {
         }
         return new PingResponseDTO(true, "On-board GPS accepted", radarService.getSingleTrainLivePosition(trainNumber));
     }
+
+    @PostMapping("/trains/{trainNo}/cancel")
+    public Map<String, Object> toggleCancelled(@PathVariable String trainNo, @RequestParam(defaultValue = "true") boolean cancelled) {
+        radarService.setTrainCancelledToday(trainNo, cancelled);
+        return Map.of("trainNumber", trainNo, "cancelled", cancelled);
+    }
 }
