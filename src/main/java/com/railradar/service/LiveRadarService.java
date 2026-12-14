@@ -46,11 +46,18 @@ public class LiveRadarService {
         if (visibleStations.isEmpty()) return Collections.emptyList();
 
         List<String> visibleCodes = visibleStations.stream().map(Station::getCode).collect(Collectors.toList());
-        Set<String> candidateTrains = scheduleRepo.findByStationCodeIn(visibleCodes)
+        List<String> candidateTrains = scheduleRepo.findByStationCodeIn(visibleCodes)
                 .stream()
                 .map(TrainSchedule::getTrainNumber)
-                .limit(150)
-                .collect(Collectors.toSet());
+                .distinct()
+                .sorted((a, b) -> {
+                    boolean aReg = a.startsWith("1") || a.startsWith("2");
+                    boolean bReg = b.startsWith("1") || b.startsWith("2");
+                    if (aReg != bReg) return aReg ? -1 : 1;
+                    return a.compareTo(b);
+                })
+                .limit(220)
+                .collect(Collectors.toList());
 
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
         int nowSec = nowIst.toSecondOfDay();
