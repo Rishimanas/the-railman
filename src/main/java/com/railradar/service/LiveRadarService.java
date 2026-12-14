@@ -99,7 +99,7 @@ public class LiveRadarService {
 
     private void ensureCaches() {
         if (stationCache.isEmpty()) {
-            stationRepo.findAll().forEach(s -> stationCache.put(s.getCode(), s));
+            stationRepo.findAll().forEach(s -> stationCache.put(s.getCode().trim().toUpperCase(), s));
         }
         if (scheduleCache.isEmpty()) {
             synchronized (this) {
@@ -199,7 +199,7 @@ public class LiveRadarService {
                     if (aReg != bReg) return aReg ? -1 : 1;
                     return a.compareTo(b);
                 })
-                .limit(250)
+                .limit(1500)
                 .collect(Collectors.toList());
 
         LocalTime nowIst = LocalTime.now(ZoneId.of("Asia/Kolkata"));
@@ -210,7 +210,7 @@ public class LiveRadarService {
             LiveTrainPositionDTO pos = calculateTrainPosition(trainNo, nowSec);
             if (pos != null && pos.lat >= minLat && pos.lat <= maxLat && pos.lng >= minLng && pos.lng <= maxLng) {
                 liveList.add(pos);
-                if (liveList.size() >= 85) break;
+                if (liveList.size() >= 350) break;
             }
         }
 
@@ -362,10 +362,14 @@ public class LiveRadarService {
         DayOfWeek originDay = originDate.getDayOfWeek();
         String shortDay = originDay.name().substring(0, 3);
 
-        String runDays = (scheduleRunsOn != null && !scheduleRunsOn.isBlank())
-                ? scheduleRunsOn.toUpperCase()
-                : "MON,TUE,WED,THU,FRI,SAT,SUN";
-        return runDays.contains(shortDay);
+        if (scheduleRunsOn == null || scheduleRunsOn.isBlank()) return true;
+        String rd = scheduleRunsOn.trim().toUpperCase();
+        if (rd.contains("DAILY") || rd.contains("ALL") || rd.equals("1111111") || rd.equals("1234567")) return true;
+        if (rd.matches("[01]{7}")) {
+            int idx = originDay.getValue() - 1; // MON=0 .. SUN=6
+            return rd.charAt(idx) == '1';
+        }
+        return rd.contains(shortDay);
     }
 
     private boolean isScheduledHalt(TrainSchedule st) {
