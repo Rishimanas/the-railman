@@ -143,13 +143,13 @@ public class DatasetImporterService {
 
                                     TrainSchedule ts = new TrainSchedule();
                                     ts.setTrainNumber(cleanTrain);
-                                    ts.setTrainName(trainName);
+                                    ts.setTrainName(trainName.intern());
                                     ts.setStationCode(cleanSt);
                                     ts.setArrivalTime(arrival);
                                     ts.setDepartureTime(departure);
                                     ts.setDayCount(day);
                                     ts.setStopSequence(seq);
-                                    ts.setRunsOn(runsOn);
+                                    ts.setRunsOn(runsOn.intern());
                                     batch.add(ts);
 
                                     if (batch.size() >= 500) {
