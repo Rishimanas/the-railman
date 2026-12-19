@@ -1,5 +1,7 @@
 package com.railradar.model;
 
+import java.util.List;
+
 public class LiveTrainPositionDTO {
     public String trainNumber;
     public String trainName;
@@ -22,4 +24,9 @@ public class LiveTrainPositionDTO {
     public String liveSource;
     public int onboardCount;
     public double speedKmph;
+    public double bearingDeg;
+    public String runInstanceLabel;
+    public String originDayName;
+    public int progressPercent;
+    public List<LiveTrainPositionDTO> activeRakes;
 }
