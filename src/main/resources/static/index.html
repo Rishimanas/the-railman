@@ -11,9 +11,10 @@
 
     .hud-panel {
       position: fixed; top: 12px; left: 12px; z-index: 1500;
-      width: 340px; max-width: calc(100vw - 24px);
+      width: 345px; max-width: calc(100vw - 24px);
       background: rgba(15, 23, 42, 0.96);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.38);
       border-radius: 14px; padding: 12px 14px;
       box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
       color: #f8fafc;
@@ -23,6 +24,7 @@
       position: fixed; top: 12px; right: 12px; z-index: 1500;
       display: flex; flex-wrap: wrap; gap: 6px;
       background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(10px);
       border: 1px solid rgba(148, 163, 184, 0.28);
       padding: 6px; border-radius: 12px;
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
@@ -40,11 +42,12 @@
 
     .bottom-card {
       position: fixed; bottom: 14px; left: 14px; z-index: 1500;
-      width: 360px; max-width: calc(100vw - 28px);
+      width: 380px; max-width: calc(100vw - 28px);
       background: rgba(15, 23, 42, 0.97);
-      border: 1px solid rgba(56, 189, 248, 0.32);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 14px; padding: 12px 14px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
       color: #f8fafc;
     }
 
@@ -52,7 +55,7 @@
       display: inline-flex; align-items: center; gap: 5px;
       padding: 3px 8px; border-radius: 999px;
       font-size: 11px; font-weight: 800; color: #ffffff;
-      white-space: nowrap; border: 1.5px solid rgba(255, 255, 255, 0.9);
+      white-space: nowrap; border: 1.5px solid rgba(255, 255, 255, 0.92);
       box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
       will-change: transform; contain: layout style;
     }
@@ -60,19 +63,98 @@
     .pill-pass { background: #2563eb; }
     .pill-active { background: #059669; font-size: 12px; padding: 4px 10px; }
 
+    .day-tag {
+      font-size: 9.5px; font-weight: 800; padding: 1px 5px;
+      border-radius: 999px; background: rgba(15, 23, 42, 0.55);
+      color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.45);
+    }
+
+    .rake-switch-btn {
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
+      font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      cursor: pointer;
+    }
+    .rake-switch-btn.active {
+      background: #0284c7; color: #ffffff; border-color: #38bdf8;
+    }
+
+    .progress-track {
+      width: 100%; height: 5px; background: #1e293b;
+      border-radius: 999px; overflow: hidden; margin: 6px 0 8px 0;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, #22c55e, #38bdf8);
+      border-radius: 999px; transition: width 0.4s ease;
+    }
+
     .leaflet-popup-content-wrapper {
       background: rgba(15, 23, 42, 0.98) !important;
       color: #f8fafc !important;
-      border: 1px solid rgba(56, 189, 248, 0.45) !important;
+      border: 1px solid rgba(56, 189, 248, 0.48) !important;
       border-radius: 12px !important;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.75) !important;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.78) !important;
     }
     .leaflet-popup-tip { background: rgba(15, 23, 42, 0.98) !important; }
-    .leaflet-popup-content { margin: 10px 12px !important; min-width: 225px; }
+    .leaflet-popup-content { margin: 10px 12px !important; min-width: 245px; }
+
+    .wimt-drawer {
+      display: none; position: fixed; top: 0; right: 0; bottom: 0;
+      width: 405px; max-width: 100vw; z-index: 3200;
+      background: #0b1324; border-left: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: -14px 0 40px rgba(0, 0, 0, 0.85);
+      flex-direction: column; color: #f8fafc;
+    }
+    .wimt-header {
+      background: linear-gradient(135deg, #0f172a, #172554);
+      padding: 14px 16px; border-bottom: 1px solid #1e293b;
+    }
+    .wimt-status-banner {
+      background: rgba(2, 132, 199, 0.16);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 10px 16px; font-size: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .wimt-body {
+      flex: 1; overflow-y: auto; padding: 14px 16px 28px 16px;
+    }
+    .wimt-row {
+      display: grid; grid-template-columns: 58px 28px 1fr 62px;
+      align-items: stretch; min-height: 62px; position: relative;
+    }
+    .wimt-time {
+      font-size: 11px; color: #94a3b8; text-align: right; padding-right: 8px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .wimt-track-col {
+      display: flex; flex-direction: column; align-items: center; position: relative;
+    }
+    .wimt-line-top, .wimt-line-bottom {
+      width: 4px; flex: 1; background: #334155;
+    }
+    .wimt-line-passed { background: #22c55e; }
+    .wimt-dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #475569; border: 2px solid #0b1324; z-index: 2;
+    }
+    .wimt-dot.passed { background: #22c55e; }
+    .wimt-dot.halt { width: 14px; height: 14px; border: 2px solid #f8fafc; }
+    .wimt-station {
+      padding: 8px 8px 8px 10px;
+      display: flex; flex-direction: column; justify-content: center;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.65);
+    }
+    .wimt-live-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      color: #ffffff; font-weight: 800; font-size: 11px;
+      padding: 4px 10px; border-radius: 999px;
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.7);
+      margin: 4px 0; width: fit-content;
+    }
 
     @media (max-width: 640px) {
       .hud-panel { top: 10px; left: 10px; right: 10px; width: auto; max-width: none; padding: 11px; }
-      .map-toolbar { top: auto; bottom: 138px; left: 10px; right: 10px; justify-content: space-between; }
+      .map-toolbar { top: auto; bottom: 152px; left: 10px; right: 10px; justify-content: space-between; }
       .map-tool-btn { padding: 6px 7px; font-size: 10.5px; }
       .bottom-card { bottom: 10px; left: 10px; right: 10px; width: auto; max-width: none; padding: 11px 12px; }
     }
@@ -92,7 +174,7 @@
 
     <div style="position:relative;margin-bottom:8px;">
       <input id="trainInput" type="text" autocomplete="off"
-             placeholder="Enter Train No or Name (e.g. 12840, Coromandel)..."
+             placeholder="Enter Train No or Name (e.g. 18447, 12841, Coromandel)..."
              oninput="handleTrainAutocomplete(this.value)"
              onkeydown="if(event.key==='Enter') searchSingleTrain()"
              style="width:100%;background:#091122;border:1px solid #334155;color:#f8fafc;padding:9px 11px;border-radius:9px;font-size:12.5px;outline:none;" />
@@ -100,7 +182,7 @@
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-      <button type="button" onclick="searchSingleTrain()" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border:none;color:#ffffff;font-weight:700;font-size:12px;padding:9px 10px;border-radius:9px;cursor:pointer;">
+      <button type="button" id="btnLocateTrain" onclick="searchSingleTrain()" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border:none;color:#ffffff;font-weight:700;font-size:12px;padding:9px 10px;border-radius:9px;cursor:pointer;">
         🎯 Locate Train
       </button>
       <button type="button" id="btnOnboardGps" onclick="toggleOnboardGps()" style="background:linear-gradient(135deg,#d97706,#f59e0b);border:none;color:#0f172a;font-weight:800;font-size:12px;padding:9px 10px;border-radius:9px;cursor:pointer;">
@@ -114,64 +196,81 @@
     <button type="button" id="btnStyleDark" class="map-tool-btn" onclick="setBaseStyle('dark')">Night Radar</button>
     <button type="button" id="btnStyleStreet" class="map-tool-btn" onclick="setBaseStyle('street')">Street</button>
     <button type="button" id="btnStationsToggle" class="map-tool-btn active" onclick="toggleStationsMode()">Stations: Auto</button>
-    <button type="button" id="btnOvertakeLog" class="map-tool-btn" style="border-color:#f59e0b;color:#fbbf24;" onclick="openOvertakeFeed()">🔥 Overtakes</button>
+    <button type="button" id="btnOvertakeLog" class="map-tool-btn" style="border-color:#f59e0b;color:#fbbf24;" onclick="openOvertakeFeed()">🔥 Overtakes / Crossings</button>
   </div>
 
-  <div id="overtakeToast" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2500;background:linear-gradient(135deg,#0f172a,#1e293b);border:1px solid #f59e0b;color:#fef3c7;padding:10px 16px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,0.7);font-size:12px;max-width:92vw;align-items:center;gap:10px;">
-    <span style="font-size:16px;">🔥</span>
+  <div id="overtakeToast" style="display:none;position:fixed;bottom:14px;right:54px;z-index:2500;background:linear-gradient(135deg,#0f172a,#1e293b);border:1px solid #f59e0b;color:#fef3c7;padding:10px 16px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,0.7);font-size:12px;max-width:92vw;align-items:center;gap:10px;">
+    <span id="overtakeIcon" style="font-size:16px;">🔥</span>
     <div>
-      <div style="font-weight:800;color:#fbbf24;font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;">Railfan Community Overtake Alert</div>
+      <div id="overtakeTitle" style="font-weight:800;color:#fbbf24;font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;">Railfan Community Alert</div>
       <div id="overtakeMsg" style="font-weight:600;color:#ffffff;margin-top:1px;"></div>
     </div>
     <button type="button" onclick="document.getElementById('overtakeToast').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer;padding:0 4px;">✕</button>
   </div>
 
   <div id="overtakeModal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,0.8);align-items:center;justify-content:center;padding:14px;">
-    <div style="background:#0f172a;border:1px solid #334155;border-radius:14px;width:100%;max-width:440px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+    <div style="background:#0f172a;border:1px solid #334155;border-radius:14px;width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 15px;border-bottom:1px solid #1e293b;">
-        <div style="font-weight:800;color:#fbbf24;font-size:13.5px;">🔥 Railfan Community Overtake Log</div>
+        <div style="font-weight:800;color:#fbbf24;font-size:13.5px;">🔥 Overtakes & Crossings Log</div>
         <button type="button" onclick="document.getElementById('overtakeModal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:17px;cursor:pointer;">✕</button>
       </div>
       <div id="overtakeList" style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:12px;color:#e2e8f0;">
-        Loading overtakes...
+        Loading events...
       </div>
     </div>
   </div>
 
+  <div id="wimtDrawer" class="wimt-drawer">
+    <div class="wimt-header">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div>
+          <div id="wimtTrainTitle" style="font-weight:800;font-size:15px;color:#38bdf8;">Train Route</div>
+          <div id="wimtTrainSub" style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Live Running Status</div>
+        </div>
+        <button type="button" onclick="closeWimtDrawer()" style="background:#1e293b;border:1px solid #334155;color:#e2e8f0;border-radius:8px;padding:4px 9px;font-size:14px;cursor:pointer;">✕</button>
+      </div>
+      <div id="wimtRakeSwitcher" style="display:none;gap:6px;margin-top:8px;"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" onclick="refreshCurrentWimtRoute()" style="background:#0284c7;border:none;color:#fff;font-size:11px;font-weight:700;padding:6px 11px;border-radius:8px;cursor:pointer;">🔄 Refresh Live</button>
+        <button type="button" onclick="centerActiveTrainOnMap()" style="background:#1e293b;border:1px solid #38bdf8;color:#38bdf8;font-size:11px;font-weight:700;padding:6px 11px;border-radius:8px;cursor:pointer;">🗺️ Show on Map</button>
+      </div>
+    </div>
+    <div class="wimt-status-banner">
+      <span id="wimtLiveStatusText" style="font-weight:700;color:#e0f2fe;">Calculating live position...</span>
+      <span id="wimtDelayBadge" style="font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(34,197,94,0.2);color:#4ade80;">On Time</span>
+    </div>
+    <div id="wimtTimelineBody" class="wimt-body"></div>
+  </div>
+
   <div class="bottom-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;">
       <div id="cardTitle" style="font-weight:800;font-size:13.5px;color:#f8fafc;">The Railman • Live Radar</div>
-      <span id="cardBadge" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.18);color:#38bdf8;">All-India Live</span>
+      <span id="cardBadge" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.18);color:#38bdf8;white-space:nowrap;">All-India Live</span>
+    </div>
+    <div id="cardRakeTabs" style="display:none;gap:6px;margin-bottom:6px;"></div>
+    <div id="cardProgressWrap" class="progress-track" style="display:none;">
+      <div id="cardProgressFill" class="progress-fill" style="width:0%;"></div>
     </div>
     <div id="cardSubtitle" style="font-size:11.5px;color:#94a3b8;margin-bottom:8px;">
       Search any Train No / Name above or tap a live train pill on the map.
     </div>
-    <div id="cardActions" style="display:none;grid-template-columns:1.3fr 1fr;gap:8px;">
-      <select id="alarmStationSelect" onchange="setWakeupAlarm(this.value)" style="background:#091122;border:1px solid #334155;color:#e2e8f0;padding:7px 8px;border-radius:8px;font-size:11.5px;">
-        <option value="">Set Station Wake-Up Alert...</option>
+    <div id="cardActions" style="display:none;grid-template-columns:1.1fr 0.9fr 0.9fr;gap:6px;">
+      <select id="alarmStationSelect" onchange="setWakeupAlarm(this.value)" style="background:#091122;border:1px solid #334155;color:#e2e8f0;padding:7px 6px;border-radius:8px;font-size:11px;">
+        <option value="">Wake-Up Alert...</option>
       </select>
-      <button type="button" onclick="reportSpottedHere()" style="background:#ef4444;border:none;color:#ffffff;font-weight:700;font-size:11.5px;padding:7px 10px;border-radius:8px;cursor:pointer;">
-        📍 Spotted Here
+      <button type="button" onclick="openWimtDrawer(activeTrainNo)" style="background:#0284c7;border:none;color:#ffffff;font-weight:700;font-size:11px;padding:7px 8px;border-radius:8px;cursor:pointer;">
+        📋 Live Route
+      </button>
+      <button type="button" onclick="reportSpottedHere()" style="background:#ef4444;border:none;color:#ffffff;font-weight:700;font-size:11px;padding:7px 8px;border-radius:8px;cursor:pointer;">
+        📍 Spotted
       </button>
     </div>
   </div>
 
-  <div id="overtakeModal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,0.78);align-items:center;justify-content:center;padding:14px;">
-    <div style="background:#0f172a;border:1px solid #334155;border-radius:14px;width:100%;max-width:440px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.75);">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 15px;border-bottom:1px solid #1e293b;">
-        <div style="font-weight:800;color:#fbbf24;font-size:13.5px;">🔥 Railfan Community Overtake Log</div>
-        <button onclick="document.getElementById('overtakeModal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:17px;cursor:pointer;">✕</button>
-      </div>
-      <div id="overtakeList" style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:12px;color:#e2e8f0;">
-        Loading overtakes...
-      </div>
-    </div>
-  </div>
   <div id="map"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // 1. Initialize 120fps Hardware-Accelerated Leaflet Map
     const map = L.map('map', {
       preferCanvas: true,
       zoomControl: false,
@@ -204,7 +303,6 @@
     };
     baseLayers.clean.addTo(map);
 
-    // OpenRailwayMap Track Overlay
     L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
       maxZoom: 18, opacity: 0.88
     }).addTo(map);
@@ -217,7 +315,19 @@
       document.getElementById('btnStyleStreet').classList.toggle('active', style === 'street');
     }
 
-    // 2. IST Live Clock
+    function formatRailTime(raw) {
+      if (!raw || raw === 'None' || raw === '-') return '-';
+      const s = String(raw).trim();
+      if (s.includes(':')) return s.slice(0, 5);
+      if (/^\d+$/.test(s)) {
+        const totalMins = parseInt(s, 10) % 1440;
+        const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+        const mm = String(totalMins % 60).padStart(2, '0');
+        return `${hh}:${mm}`;
+      }
+      return s;
+    }
+
     function updateIstClock() {
       const now = new Date();
       const istStr = now.toLocaleTimeString('en-IN', {
@@ -228,20 +338,21 @@
     setInterval(updateIstClock, 1000);
     updateIstClock();
 
-    // 3. Auto-center on User GPS Location (works in browser & Capacitor APK)
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(pos => {
         map.setView([pos.coords.latitude, pos.coords.longitude], 10);
       }, () => {}, { timeout: 6000 });
     }
 
-    // 4. Layers & State
     const viewportStationsLayer = L.layerGroup().addTo(map);
     const liveTrainsLayer = L.layerGroup().addTo(map);
     const selectedRouteLayer = L.layerGroup().addTo(map);
 
     let stationDotMode = 'auto';
     let activeTrainNo = null;
+    let activeTrainStops = [];
+    let activeRakeList = [];
+    let selectedRakeIdx = 0;
     let selectedTrainMarker = null;
     let wakeupTargetStation = null;
     let gpsWatchId = null;
@@ -258,7 +369,6 @@
       refreshViewportStations();
     }
 
-    // 5. Popup Builder (Standing at / Departed from / Crossed + Speed + Delay)
     function buildTrainPopupHtml(t) {
       const stName = t.crossingStationName || t.nearestStationName || 'En Route';
       const stCode = t.crossingStationCode || t.nearestStationCode || '';
@@ -271,6 +381,7 @@
       const statusColor = isStanding ? '#facc15' : (isDeparted ? '#4ade80' : (isCrossed ? '#38bdf8' : '#e2e8f0'));
       const statusIcon = isStanding ? '🛑' : (isDeparted ? '🟢' : (isCrossed ? '⚡' : '📍'));
       const speedVal = isStanding ? 0 : (t.speedKmph || 68);
+      const runTag = t.runInstanceLabel ? ` <span style="background:rgba(250,204,21,0.18);color:#fde047;padding:1px 6px;border-radius:999px;font-size:10.5px;">(${t.runInstanceLabel})</span>` : '';
 
       const delayText = t.delayMinutes > 0
         ? `<span style="background:rgba(239,68,68,0.22);color:#fca5a5;padding:2px 7px;border-radius:999px;font-weight:700;">+${t.delayMinutes}m Late</span>`
@@ -282,25 +393,55 @@
 
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
-          <div style="font-weight:800;font-size:13px;color:#38bdf8;">${t.trainNumber} • ${t.trainName || 'Express'}</div>
+          <div style="font-weight:800;font-size:13px;color:#38bdf8;">${t.trainNumber} • ${t.trainName || 'Express'}${runTag}</div>
           ${delayText}
         </div>
         <div style="color:${statusColor};font-weight:700;font-size:12.5px;margin-bottom:4px;">
           ${statusIcon} ${rawStatus} ${stCode && !rawStatus.includes('(' + stCode + ')') ? '(' + stCode + ')' : ''}
         </div>
-        <div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:11.5px;margin-bottom:5px;">
+        <div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:11.5px;margin-bottom:6px;">
           <span>📏 ${distLine}</span>
           <span>🚀 <b style="color:#38bdf8;">${speedVal} km/h</b></span>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(148,163,184,0.2);padding-top:4px;font-size:11px;color:#94a3b8;">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(148,163,184,0.2);padding-top:6px;font-size:11px;color:#94a3b8;">
           <span>Section: <b>${t.sectionFromCode || ''} → ${t.sectionToCode || ''}</b></span>
-          <span>Tap for Route</span>
+          <button type="button" onclick="openWimtDrawer('${t.trainNumber}', '${t.runInstanceLabel || ''}')" style="background:#0284c7;border:none;color:#ffffff;font-weight:800;font-size:11px;padding:4px 9px;border-radius:6px;cursor:pointer;">
+            Tap for Route →
+          </button>
         </div>
       `;
     }
 
+    function switchSelectedRake(idx) {
+      if (!activeRakeList || idx < 0 || idx >= activeRakeList.length) return;
+      selectedRakeIdx = idx;
+      const rake = activeRakeList[idx];
+      rake._ts = Date.now();
+      liveTrainCache[rake.trainNumber] = rake;
+      updateBottomCardForTrain(rake);
+
+      if (selectedTrainMarker) {
+        map.removeLayer(selectedTrainMarker);
+      }
+      const runBadge = rake.runInstanceLabel ? ` <span class="day-tag">${rake.runInstanceLabel}</span>` : '';
+      const activeIcon = L.divIcon({
+        className: '',
+        html: `<div class="train-pill pill-active">● ${rake.trainNumber} • ${rake.trainName}${runBadge}</div>`
+      });
+      selectedTrainMarker = L.marker([rake.lat, rake.lng], { icon: activeIcon, zIndexOffset: 1000 })
+        .bindPopup(() => buildTrainPopupHtml(rake))
+        .addTo(map);
+      selectedTrainMarker.openPopup();
+      map.setView([rake.lat, rake.lng], 11);
+
+      if (document.getElementById('wimtDrawer').style.display === 'flex') {
+        renderWimtTimeline(rake.trainNumber);
+      }
+    }
+
     function updateBottomCardForTrain(t) {
-      document.getElementById('cardTitle').textContent = `${t.trainNumber} • ${t.trainName || 'Express'}`;
+      const runLabel = t.runInstanceLabel ? ` (${t.runInstanceLabel})` : '';
+      document.getElementById('cardTitle').textContent = `${t.trainNumber} • ${t.trainName || 'Express'}${runLabel}`;
       const badge = document.getElementById('cardBadge');
       if (t.delayMinutes > 0) {
         badge.textContent = `+${t.delayMinutes}m Late`;
@@ -311,13 +452,188 @@
         badge.style.background = 'rgba(34,197,94,0.22)';
         badge.style.color = '#4ade80';
       }
+
+      const tabsEl = document.getElementById('cardRakeTabs');
+      if (activeRakeList && activeRakeList.length > 1) {
+        tabsEl.style.display = 'flex';
+        tabsEl.innerHTML = activeRakeList.map((r, i) => `
+          <button type="button" class="rake-switch-btn ${i === selectedRakeIdx ? 'active' : ''}" onclick="switchSelectedRake(${i})">
+            ${r.runInstanceLabel || 'Rake ' + (i + 1)} (${r.originDayName || ''}) • ${r.crossingStationCode || ''}
+          </button>
+        `).join('');
+      } else {
+        tabsEl.style.display = 'none';
+      }
+
+      const progWrap = document.getElementById('cardProgressWrap');
+      const progFill = document.getElementById('cardProgressFill');
+      if (typeof t.progressPercent === 'number') {
+        progWrap.style.display = 'block';
+        progFill.style.width = `${Math.min(100, Math.max(4, t.progressPercent))}%`;
+      } else {
+        progWrap.style.display = 'none';
+      }
+
       const speedVal = (t.crossingStatus && t.crossingStatus.startsWith('Standing at')) ? 0 : (t.speedKmph || 68);
       document.getElementById('cardSubtitle').textContent =
         `${t.crossingStatus || 'En Route'} • ${speedVal} km/h • ${t.sectionFromCode || ''} → ${t.sectionToCode || ''}`;
       document.getElementById('cardActions').style.display = 'grid';
     }
 
-    // 6. Viewport Stations & Live Trains Fetchers
+    async function openWimtDrawer(trainNumber, preferredLabel) {
+      if (!trainNumber) return;
+      const drawer = document.getElementById('wimtDrawer');
+      const body = document.getElementById('wimtTimelineBody');
+      drawer.style.display = 'flex';
+      body.innerHTML = '<div style="color:#94a3b8;padding:16px 0;">Loading live station-by-station status...</div>';
+
+      if (activeTrainNo !== trainNumber || activeTrainStops.length === 0) {
+        await selectTrainOnRadar(trainNumber, false, preferredLabel);
+      } else if (preferredLabel && activeRakeList.length > 1) {
+        const foundIdx = activeRakeList.findIndex(r => r.runInstanceLabel === preferredLabel);
+        if (foundIdx !== -1) selectedRakeIdx = foundIdx;
+      }
+      renderWimtTimeline(trainNumber);
+    }
+
+    function closeWimtDrawer() {
+      document.getElementById('wimtDrawer').style.display = 'none';
+    }
+
+    async function refreshCurrentWimtRoute() {
+      if (!activeTrainNo) return;
+      const curLabel = activeRakeList[selectedRakeIdx] ? activeRakeList[selectedRakeIdx].runInstanceLabel : '';
+      await selectTrainOnRadar(activeTrainNo, false, curLabel);
+      renderWimtTimeline(activeTrainNo);
+    }
+
+    function centerActiveTrainOnMap() {
+      if (!activeTrainNo) return;
+      closeWimtDrawer();
+      const live = activeRakeList[selectedRakeIdx] || liveTrainCache[activeTrainNo];
+      if (live && live.lat && live.lng) {
+        map.setView([live.lat, live.lng], 12);
+        if (selectedTrainMarker) selectedTrainMarker.openPopup();
+      }
+    }
+
+    function renderWimtTimeline(trainNumber) {
+      const stops = activeTrainStops || [];
+      const live = (activeRakeList && activeRakeList[selectedRakeIdx]) || liveTrainCache[trainNumber];
+      const titleEl = document.getElementById('wimtTrainTitle');
+      const subEl = document.getElementById('wimtTrainSub');
+      const switcherEl = document.getElementById('wimtRakeSwitcher');
+      const statusEl = document.getElementById('wimtLiveStatusText');
+      const delayEl = document.getElementById('wimtDelayBadge');
+      const body = document.getElementById('wimtTimelineBody');
+
+      if (stops.length === 0) {
+        titleEl.textContent = `Train ${trainNumber}`;
+        body.innerHTML = '<div style="color:#fca5a5;">Route schedule not found for this train.</div>';
+        return;
+      }
+
+      const tName = (live && live.trainName) || stops[0].trainName || 'Express';
+      const orig = stops[0];
+      const dest = stops[stops.length - 1];
+      const runTag = (live && live.runInstanceLabel) ? ` (${live.runInstanceLabel})` : '';
+      titleEl.textContent = `${trainNumber} • ${tName}${runTag}`;
+      subEl.textContent = `${orig.name} (${orig.code}) → ${dest.name} (${dest.code}) • ${stops.length} stops`;
+
+      if (activeRakeList && activeRakeList.length > 1) {
+        switcherEl.style.display = 'flex';
+        switcherEl.innerHTML = activeRakeList.map((r, i) => `
+          <button type="button" class="rake-switch-btn ${i === selectedRakeIdx ? 'active' : ''}" onclick="switchSelectedRake(${i})">
+            Started ${r.runInstanceLabel} (${r.originDayName || ''})
+          </button>
+        `).join('');
+      } else {
+        switcherEl.style.display = 'none';
+      }
+
+      let currentIdx = -1;
+      if (live) {
+        statusEl.textContent = `${live.crossingStatus || 'En Route'} • ${live.speedKmph || 0} km/h`;
+        if (live.delayMinutes > 0) {
+          delayEl.textContent = `+${live.delayMinutes}m Late`;
+          delayEl.style.background = 'rgba(239,68,68,0.25)';
+          delayEl.style.color = '#fca5a5';
+        } else {
+          delayEl.textContent = 'On Time';
+          delayEl.style.background = 'rgba(34,197,94,0.22)';
+          delayEl.style.color = '#4ade80';
+        }
+
+        const targetCode = (live.crossingStationCode || live.sectionFromCode || '').toUpperCase();
+        currentIdx = stops.findIndex(s => (s.code || '').toUpperCase() === targetCode);
+        if (currentIdx === -1 && live.lat && live.lng) {
+          let bestD = Infinity;
+          stops.forEach((s, idx) => {
+            const d = haversineKm(live.lat, live.lng, s.lat, s.lng);
+            if (d < bestD) { bestD = d; currentIdx = idx; }
+          });
+        }
+      } else {
+        statusEl.textContent = `Scheduled • Departs ${orig.name} at ${formatRailTime(orig.departure)}`;
+        delayEl.textContent = 'Scheduled';
+        delayEl.style.background = 'rgba(148,163,184,0.22)';
+        delayEl.style.color = '#cbd5e1';
+      }
+
+      const isStanding = live && live.crossingStatus && live.crossingStatus.startsWith('Standing at');
+
+      body.innerHTML = stops.map((s, idx) => {
+        const isFirst = idx === 0;
+        const isLast = idx === stops.length - 1;
+        const isPassed = currentIdx !== -1 && idx < currentIdx;
+        const isCurrent = idx === currentIdx;
+        const isHalt = isFirst || isLast || (s.arrival && s.departure && s.arrival !== 'None' && s.departure !== 'None' && s.arrival !== s.departure);
+
+        const arrStr = (!s.arrival || s.arrival === 'None') ? 'Start' : formatRailTime(s.arrival);
+        const depStr = (!s.departure || s.departure === 'None') ? 'End' : formatRailTime(s.departure);
+
+        const liveChipHtml = isCurrent && live ? `
+          <div id="wimtCurrentPin" class="wimt-live-badge">
+            🚆 ${live.crossingStatus} (${live.crossingDistanceKm ?? 0} km • ${isStanding ? 0 : (live.speedKmph || 65)} km/h)
+          </div>
+        ` : '';
+
+        return `
+          <div class="wimt-row" onclick="closeWimtDrawer(); map.setView([${s.lat}, ${s.lng}], 13);" style="cursor:pointer;">
+            <div class="wimt-time">
+              <span style="color:${isPassed || isCurrent ? '#e2e8f0' : '#94a3b8'};font-weight:700;">${arrStr}</span>
+              <span style="color:#64748b;font-size:10px;">${depStr}</span>
+            </div>
+            <div class="wimt-track-col">
+              <div class="wimt-line-top ${isFirst ? '' : (isPassed || isCurrent ? 'wimt-line-passed' : '')}" style="${isFirst ? 'opacity:0;' : ''}"></div>
+              <div class="wimt-dot ${isPassed || isCurrent ? 'passed' : ''} ${isHalt ? 'halt' : ''}"></div>
+              <div class="wimt-line-bottom ${isLast ? '' : (isPassed ? 'wimt-line-passed' : '')}" style="${isLast ? 'opacity:0;' : ''}"></div>
+            </div>
+            <div class="wimt-station">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span style="font-weight:${isHalt ? '800' : '600'};font-size:${isHalt ? '13px' : '12px'};color:${isCurrent ? '#38bdf8' : (isPassed ? '#f8fafc' : '#cbd5e1')};">
+                  ${s.name}
+                </span>
+                <span style="font-size:10px;font-weight:700;background:#1e293b;color:#94a3b8;padding:1px 6px;border-radius:4px;">${s.code}</span>
+              </div>
+              <div style="font-size:10.5px;color:#64748b;margin-top:2px;">
+                Day ${s.day || 1} • ${isHalt ? 'Scheduled Halt' : 'Pass-through'}
+              </div>
+              ${liveChipHtml}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:flex-end;font-size:10.5px;color:#64748b;">
+              #${s.seq}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      setTimeout(() => {
+        const pin = document.getElementById('wimtCurrentPin');
+        if (pin) pin.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+
     async function refreshViewportStations() {
       try {
         const z = map.getZoom();
@@ -362,36 +678,40 @@
         const seen = new Set();
 
         trains.forEach(t => {
-          seen.add(t.trainNumber);
-          const prev = liveTrainCache[t.trainNumber];
+          const rakeKey = `${t.trainNumber}_${t.runInstanceLabel || 'Today'}`;
+          seen.add(rakeKey);
+          const prev = liveTrainCache[rakeKey];
           if (prev && prev._ts && nowTs > prev._ts) {
             const dt = (nowTs - prev._ts) / 1000.0;
             if (dt > 1 && dt < 45) {
-              trainMotionVectors[t.trainNumber] = {
+              trainMotionVectors[rakeKey] = {
                 dLat: (t.lat - prev.lat) / dt,
                 dLng: (t.lng - prev.lng) / dt
               };
             }
           }
           t._ts = nowTs;
+          liveTrainCache[rakeKey] = t;
           liveTrainCache[t.trainNumber] = t;
 
           const isExp = t.trainNumber.startsWith('1') || t.trainNumber.startsWith('2');
           const showName = map.getZoom() >= 10;
           const labelText = showName ? `${t.trainNumber} • ${t.trainName}` : t.trainNumber;
+          const dayTagHtml = (t.runInstanceLabel && t.runInstanceLabel !== 'Today')
+            ? `<span class="day-tag">${t.runInstanceLabel}</span>` : '';
 
           const icon = L.divIcon({
             className: '',
-            html: `<div class="train-pill ${isExp ? 'pill-express' : 'pill-pass'}">● ${labelText}</div>`
+            html: `<div class="train-pill ${isExp ? 'pill-express' : 'pill-pass'}">● ${labelText}${dayTagHtml}</div>`
           });
 
-          let marker = activeRadarMarkers[t.trainNumber];
+          let marker = activeRadarMarkers[rakeKey];
           if (!marker) {
             marker = L.marker([t.lat, t.lng], { icon })
-              .bindPopup(() => buildTrainPopupHtml(liveTrainCache[t.trainNumber] || t))
-              .on('click', () => selectTrainOnRadar(t.trainNumber, false))
+              .bindPopup(() => buildTrainPopupHtml(liveTrainCache[rakeKey] || t))
+              .on('click', () => selectTrainOnRadar(t.trainNumber, false, t.runInstanceLabel || ''))
               .addTo(liveTrainsLayer);
-            activeRadarMarkers[t.trainNumber] = marker;
+            activeRadarMarkers[rakeKey] = marker;
           } else {
             marker.setLatLng([t.lat, t.lng]);
             marker.setIcon(icon);
@@ -399,16 +719,12 @@
               marker.setPopupContent(buildTrainPopupHtml(t));
             }
           }
-
-          if (activeTrainNo === t.trainNumber) {
-            updateBottomCardForTrain(t);
-          }
         });
 
-        Object.keys(activeRadarMarkers).forEach(tNo => {
-          if (!seen.has(tNo)) {
-            liveTrainsLayer.removeLayer(activeRadarMarkers[tNo]);
-            delete activeRadarMarkers[tNo];
+        Object.keys(activeRadarMarkers).forEach(rk => {
+          if (!seen.has(rk)) {
+            liveTrainsLayer.removeLayer(activeRadarMarkers[rk]);
+            delete activeRadarMarkers[rk];
           }
         });
       } catch (e) {}
@@ -428,7 +744,6 @@
       mapMoveTimer = setTimeout(refreshMapLayers, 250);
     });
 
-    // 7. Single Train Search & Route Overlay
     let suggestTimer = null;
     function handleTrainAutocomplete(val) {
       clearTimeout(suggestTimer);
@@ -469,16 +784,19 @@
       document.getElementById('trainSuggestList').style.display = 'none';
       if (!raw) return;
       const tNo = raw.split(/\s+/)[0].replace(/[^0-9A-Za-z]/g, '');
-      selectTrainOnRadar(tNo, true);
+      selectTrainOnRadar(tNo, true, '');
     }
 
-    async function selectTrainOnRadar(trainNumber, centerMap) {
+    async function selectTrainOnRadar(trainNumber, centerMap, preferredLabel) {
       activeTrainNo = trainNumber;
       selectedRouteLayer.clearLayers();
       if (selectedTrainMarker) {
         map.removeLayer(selectedTrainMarker);
         selectedTrainMarker = null;
       }
+
+      const btn = document.getElementById('btnLocateTrain');
+      btn.textContent = '⏳ Locating...';
 
       try {
         const [routeRes, liveRes] = await Promise.all([
@@ -487,61 +805,100 @@
         ]);
 
         const stops = routeRes.ok ? await routeRes.json() : [];
-        const live = (liveRes.ok && liveRes.status === 200) ? await liveRes.json() : null;
+        activeTrainStops = stops;
+        const primaryLive = (liveRes.ok && liveRes.status === 200) ? await liveRes.json() : null;
 
         const latlngs = [];
         const alarmSel = document.getElementById('alarmStationSelect');
-        alarmSel.innerHTML = '<option value="">Set Station Wake-Up Alert...</option>';
+        alarmSel.innerHTML = '<option value="">Wake-Up Alert...</option>';
 
         stops.forEach(s => {
-          if (s.latitude && s.longitude) {
-            latlngs.push([s.latitude, s.longitude]);
-            L.circleMarker([s.latitude, s.longitude], {
-              radius: 3.5, color: '#0f172a', fillColor: '#38bdf8', fillOpacity: 0.9, weight: 1
-            }).bindTooltip(`${s.stationName || s.stationCode} (${s.stationCode}) • Arr: ${s.arrivalTime || '-'} Dep: ${s.departureTime || '-'}`)
+          const lat = s.lat || s.latitude;
+          const lng = s.lng || s.longitude;
+          const code = s.code || s.stationCode;
+          const name = s.name || s.stationName || code;
+          const arr = formatRailTime(s.arrival || s.arrivalTime);
+          const dep = formatRailTime(s.departure || s.departureTime);
+
+          if (lat && lng) {
+            latlngs.push([lat, lng]);
+            L.circleMarker([lat, lng], {
+              radius: 4, color: '#0f172a', fillColor: '#38bdf8', fillOpacity: 0.95, weight: 1.2
+            }).bindTooltip(`${name} (${code}) • Arr: ${arr} Dep: ${dep}`)
               .addTo(selectedRouteLayer);
 
             const opt = document.createElement('option');
-            opt.value = `${s.stationCode}|${s.latitude}|${s.longitude}|${s.stationName || s.stationCode}`;
-            opt.textContent = `${s.stationName || s.stationCode} (${s.stationCode})`;
+            opt.value = `${code}|${lat}|${lng}|${name}`;
+            opt.textContent = `${name} (${code})`;
             alarmSel.appendChild(opt);
           }
         });
 
         if (latlngs.length > 1) {
-          L.polyline(latlngs, { color: '#0284c7', weight: 4, opacity: 0.85 }).addTo(selectedRouteLayer);
+          L.polyline(latlngs, { color: '#0284c7', weight: 4, opacity: 0.88 }).addTo(selectedRouteLayer);
         }
 
-        if (live) {
+        if (primaryLive) {
+          activeRakeList = (primaryLive.activeRakes && primaryLive.activeRakes.length > 0)
+            ? primaryLive.activeRakes : [primaryLive];
+          selectedRakeIdx = 0;
+          if (preferredLabel) {
+            const idx = activeRakeList.findIndex(r => r.runInstanceLabel === preferredLabel);
+            if (idx !== -1) selectedRakeIdx = idx;
+          }
+
+          const live = activeRakeList[selectedRakeIdx];
           live._ts = Date.now();
           liveTrainCache[trainNumber] = live;
           updateBottomCardForTrain(live);
 
+          const runBadge = live.runInstanceLabel ? ` <span class="day-tag">${live.runInstanceLabel}</span>` : '';
           const activeIcon = L.divIcon({
             className: '',
-            html: `<div class="train-pill pill-active">● ${live.trainNumber} • ${live.trainName}</div>`
+            html: `<div class="train-pill pill-active">● ${live.trainNumber} • ${live.trainName}${runBadge}</div>`
           });
           selectedTrainMarker = L.marker([live.lat, live.lng], { icon: activeIcon, zIndexOffset: 1000 })
-            .bindPopup(() => buildTrainPopupHtml(liveTrainCache[trainNumber] || live))
+            .bindPopup(() => buildTrainPopupHtml(live))
             .addTo(map);
           selectedTrainMarker.openPopup();
           if (centerMap) map.setView([live.lat, live.lng], 11);
         } else if (stops.length > 0) {
+          activeRakeList = [];
           const first = stops[0];
-          document.getElementById('cardTitle').textContent = `${trainNumber} • ${first.trainName || 'Train'}`;
+          const tName = first.trainName || 'Train';
+          const stName = first.name || first.stationName || first.code || 'Origin';
+          const depTime = formatRailTime(first.departure || first.departureTime);
+
+          document.getElementById('cardTitle').textContent = `${trainNumber} • ${tName}`;
+          document.getElementById('cardRakeTabs').style.display = 'none';
+          document.getElementById('cardProgressWrap').style.display = 'none';
           const badge = document.getElementById('cardBadge');
           badge.textContent = 'Scheduled';
           badge.style.background = 'rgba(148,163,184,0.22)';
           badge.style.color = '#cbd5e1';
           document.getElementById('cardSubtitle').textContent =
-            `${stops.length} stops • Departs ${first.stationName || first.stationCode} at ${first.departureTime || '-'} (not running at this hour)`;
+            `${stops.length} stops • Departs ${stName} at ${depTime}`;
           document.getElementById('cardActions').style.display = 'grid';
           if (centerMap && latlngs.length > 0) map.fitBounds(latlngs, { padding: [45, 45] });
+        } else {
+          activeRakeList = [];
+          document.getElementById('cardTitle').textContent = `Train ${trainNumber}`;
+          document.getElementById('cardRakeTabs').style.display = 'none';
+          document.getElementById('cardProgressWrap').style.display = 'none';
+          const badge = document.getElementById('cardBadge');
+          badge.textContent = 'Not Found';
+          badge.style.background = 'rgba(239,68,68,0.22)';
+          badge.style.color = '#fca5a5';
+          document.getElementById('cardSubtitle').textContent =
+            `Train ${trainNumber} dataset mein nahi mila. Kripya valid 5-digit train number daalein.`;
+          document.getElementById('cardActions').style.display = 'none';
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        btn.textContent = '🎯 Locate Train';
+      }
     }
 
-    // 8. On-Board Passenger GPS & Crowdsourced Spotter
     function toggleOnboardGps() {
       const btn = document.getElementById('btnOnboardGps');
       if (gpsWatchId !== null) {
@@ -616,7 +973,6 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // 9. Railfan Community Overtake Alerts & Persistent Log Modal
     let lastShownOvertakeId = '';
     async function pollRailfanOvertakes() {
       try {
@@ -625,8 +981,14 @@
         const events = await res.json();
         if (events && events.length > 0 && events[0].id !== lastShownOvertakeId) {
           lastShownOvertakeId = events[0].id;
-          document.getElementById('overtakeMsg').textContent = events[0].message;
+          const ev = events[0];
+          const isCrossing = (ev.eventType === 'CROSSING') || (ev.message && ev.message.startsWith('CROSSING'));
+          document.getElementById('overtakeIcon').textContent = isCrossing ? '⚡' : '🔥';
+          document.getElementById('overtakeTitle').textContent = isCrossing ? 'Railfan Crossing Alert' : 'Railfan Overtake Alert';
+          document.getElementById('overtakeTitle').style.color = isCrossing ? '#38bdf8' : '#fbbf24';
+          document.getElementById('overtakeMsg').textContent = ev.message;
           const toast = document.getElementById('overtakeToast');
+          toast.style.borderColor = isCrossing ? '#38bdf8' : '#f59e0b';
           toast.style.display = 'flex';
           setTimeout(() => { toast.style.display = 'none'; }, 14000);
         }
@@ -637,86 +999,60 @@
       const modal = document.getElementById('overtakeModal');
       const listEl = document.getElementById('overtakeList');
       modal.style.display = 'flex';
-      listEl.innerHTML = '<div style="color:#94a3b8;">Fetching community overtake log...</div>';
+      listEl.innerHTML = '<div style="color:#94a3b8;">Fetching community overtakes & crossings...</div>';
       try {
         const res = await fetch('/api/radar/overtakes');
         const events = await res.json();
         if (!events || events.length === 0) {
-          listEl.innerHTML = '<div style="color:#94a3b8;padding:10px 0;">Abhi tak koi overtake record nahi hua hai. Jaise hi koi fast train kisi slow/standing train ko loop par overtake karegi, yahan automatically save ho jayega!</div>';
+          listEl.innerHTML = '<div style="color:#94a3b8;padding:10px 0;">Abhi tak koi overtake ya crossing record nahi hua hai. Jaise hi same-direction overtake ya opposite-direction crossing hogi, yahan automatically save ho jayega!</div>';
           return;
         }
-        listEl.innerHTML = events.map(ev => `
-          <div onclick="document.getElementById('overtakeModal').style.display='none'; map.setView([${ev.lat}, ${ev.lng}], 12);"
-               style="background:#1e293b;border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:9px 11px;cursor:pointer;">
-            <div style="font-weight:700;color:#fef3c7;margin-bottom:3px;">🚆 ${ev.message}</div>
-            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;">
-              <span>🕒 ${ev.timeIst || 'Live'} IST</span>
-              <span style="color:#38bdf8;">Tap to jump to station →</span>
+        listEl.innerHTML = events.map(ev => {
+          const isCrossing = (ev.eventType === 'CROSSING') || (ev.message && ev.message.startsWith('CROSSING'));
+          const borderCol = isCrossing ? 'rgba(56,189,248,0.4)' : 'rgba(245,158,11,0.4)';
+          const badgeHtml = isCrossing
+            ? '<span style="background:rgba(56,189,248,0.2);color:#38bdf8;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;">⚡ CROSSING</span>'
+            : '<span style="background:rgba(245,158,11,0.2);color:#fbbf24;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;">🔥 OVERTAKE</span>';
+          return `
+            <div onclick="document.getElementById('overtakeModal').style.display='none'; map.setView([${ev.lat}, ${ev.lng}], 12);"
+                 style="background:#1e293b;border:1px solid ${borderCol};border-radius:10px;padding:9px 11px;cursor:pointer;">
+              <div style="margin-bottom:4px;">${badgeHtml}</div>
+              <div style="font-weight:700;color:#f8fafc;margin-bottom:4px;">${ev.message}</div>
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;">
+                <span>🕒 ${ev.timeIst || 'Live'} IST</span>
+                <span style="color:#38bdf8;">Tap to jump to location →</span>
+              </div>
             </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       } catch (e) {
-        listEl.innerHTML = '<div style="color:#fca5a5;">Could not load overtake history.</div>';
+        listEl.innerHTML = '<div style="color:#fca5a5;">Could not load history.</div>';
       }
     }
 
-    // 10. 120fps Hardware-Synced Animation Loop
     let lastRafFrame = 0;
     function animateRadar120Fps(now) {
       if (!isMapInteracting && !document.hidden && (now - lastRafFrame) >= 16) {
         lastRafFrame = now;
         const nowTs = Date.now();
-        Object.keys(activeRadarMarkers).forEach(tNo => {
-          const t = liveTrainCache[tNo];
-          const vec = trainMotionVectors[tNo];
-          const marker = activeRadarMarkers[tNo];
+        Object.keys(activeRadarMarkers).forEach(rk => {
+          const t = liveTrainCache[rk];
+          const vec = trainMotionVectors[rk];
+          const marker = activeRadarMarkers[rk];
           if (t && vec && marker && t._ts) {
             const elapsed = Math.min(20, (nowTs - t._ts) / 1000.0);
             marker.setLatLng([t.lat + vec.dLat * elapsed, t.lng + vec.dLng * elapsed]);
           }
         });
-        if (activeTrainNo && selectedTrainMarker && liveTrainCache[activeTrainNo] && trainMotionVectors[activeTrainNo]) {
-          const t = liveTrainCache[activeTrainNo];
-          const vec = trainMotionVectors[activeTrainNo];
-          const elapsed = Math.min(20, (nowTs - t._ts) / 1000.0);
-          selectedTrainMarker.setLatLng([t.lat + vec.dLat * elapsed, t.lng + vec.dLng * elapsed]);
-        }
       }
       requestAnimationFrame(animateRadar120Fps);
     }
     requestAnimationFrame(animateRadar120Fps);
 
-    // Initial Load & Periodic Polling
     refreshMapLayers();
     setInterval(refreshLiveRadarTrains, 12000);
     setInterval(pollRailfanOvertakes, 15000);
     setTimeout(pollRailfanOvertakes, 3500);
-    async function openOvertakeFeed() {
-      const modal = document.getElementById('overtakeModal');
-      const listEl = document.getElementById('overtakeList');
-      modal.style.display = 'flex';
-      listEl.innerHTML = '<div style="color:#94a3b8;">Fetching community overtake log...</div>';
-      try {
-        const res = await fetch('/api/radar/overtakes');
-        const events = await res.json();
-        if (!events || events.length === 0) {
-          listEl.innerHTML = '<div style="color:#94a3b8;padding:10px 0;">Abhi tak koi overtake record nahi hua hai. Jaise hi koi fast train kisi slow/standing train ko cross karegi, yahan automatically save ho jayega!</div>';
-          return;
-        }
-        listEl.innerHTML = events.map(ev => `
-          <div onclick="document.getElementById('overtakeModal').style.display='none'; map.setView([${ev.lat}, ${ev.lng}], 12);"
-               style="background:#1e293b;border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:9px 11px;cursor:pointer;">
-            <div style="font-weight:700;color:#fef3c7;margin-bottom:3px;">🚆 ${ev.message}</div>
-            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;">
-              <span>🕒 ${ev.timeIst || 'Live'} IST</span>
-              <span style="color:#38bdf8;">Tap to jump to station →</span>
-            </div>
-          </div>
-        `).join('');
-      } catch (e) {
-        listEl.innerHTML = '<div style="color:#fca5a5;">Could not load overtake history.</div>';
-      }
-    }
   </script>
 </body>
 </html>
