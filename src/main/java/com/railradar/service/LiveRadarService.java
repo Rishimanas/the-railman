@@ -183,7 +183,14 @@ public class LiveRadarService {
         int nowSec = getCurrentIstSeconds();
         List<LiveTrainPositionDTO> liveList = new ArrayList<>();
 
-        for (String trainNo : candidateTrains) {
+        List<String> _prio = new ArrayList<>(candidateTrains);
+        _prio.sort((a, b) -> {
+            int pa = (a.startsWith("1") || a.startsWith("2")) ? 0 : (a.startsWith("00") ? 2 : 1);
+            int pb = (b.startsWith("1") || b.startsWith("2")) ? 0 : (b.startsWith("00") ? 2 : 1);
+            return Integer.compare(pa, pb);
+        });
+        for (String trainNo : _prio) {
+            if (trainNo.startsWith("00")) continue;
             List<LiveTrainPositionDTO> rakes = calculateAllActiveRakes(trainNo, nowSec);
             for (LiveTrainPositionDTO pos : rakes) {
                 if (pos.lat >= minLat && pos.lat <= maxLat && pos.lng >= minLng && pos.lng <= maxLng) {
