@@ -251,4 +251,9 @@ public class RailController {
     public List<LiveRadarService.OvertakeEvent> getRecentOvertakes() {
         return radarService.getRecentOvertakes();
     }
+    @PostMapping("/radar/delays/bulk")
+    public java.util.Map<String, Object> updateBulkDelays(@RequestBody java.util.Map<String, Integer> delays) {
+        int updated = radarService.applyBulkDelays(delays);
+        return java.util.Map.of("status", "ok", "updated", updated);
+    }
 }

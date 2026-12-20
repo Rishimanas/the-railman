@@ -648,4 +648,18 @@ public class LiveRadarService {
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
+    public int applyBulkDelays(java.util.Map<String, Integer> delays) {
+        if (delays == null || delays.isEmpty()) return 0;
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (java.util.Map.Entry<String, Integer> e : delays.entrySet()) {
+            String tn = e.getKey() != null ? e.getKey().trim() : "";
+            Integer delayMin = e.getValue();
+            if (tn.isEmpty() || delayMin == null) continue;
+            // Store delay in liveDelayCache with current timestamp
+            liveDelayCache.put(tn, Math.max(0, delayMin));
+            count++;
+        }
+        return count;
+    }
 }
