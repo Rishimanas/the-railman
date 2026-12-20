@@ -1054,5 +1054,109 @@
     setInterval(pollRailfanOvertakes, 15000);
     setTimeout(pollRailfanOvertakes, 3500);
   </script>
+<!-- Railfan 2-3 Min Nearby Overtake / Crossing Alert Toast & Notification -->
+<style>
+  #rf-alert-toast {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    background: linear-gradient(135deg, #111827, #1e293b);
+    color: #fff;
+    border: 1px solid #f59e0b;
+    border-radius: 12px;
+    padding: 10px 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    display: none;
+    max-width: 92vw;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    animation: rfFadeIn 0.25s ease;
+  }
+  #rf-alert-toast b { color: #fbbf24; }
+  @keyframes rfFadeIn {
+    from { opacity: 0; transform: translate(-50%, -10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+</style>
+<div id="rf-alert-toast"></div>
+<script>
+(function() {
+  const notifiedTrains = new Map(); // trainKey -> timestamp
+  let userLat = null, userLng = null;
+
+  if ("Notification" in window && Notification.permission === "default") {
+    document.addEventListener("click", function askOnce() {
+      Notification.requestPermission().catch(() => {});
+      document.removeEventListener("click", askOnce);
+    }, { once: true });
+  }
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(
+      pos => { userLat = pos.coords.latitude; userLng = pos.coords.longitude; },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+    );
+  }
+
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2)**2 +
+              Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function showToast(title, body) {
+    const el = document.getElementById("rf-alert-toast");
+    if (!el) return;
+    el.innerHTML = `<b>${title}</b><br>${body}`;
+    el.style.display = "block";
+    clearTimeout(window._rfToastTimer);
+    window._rfToastTimer = setTimeout(() => { el.style.display = "none"; }, 8000);
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      try { new Notification(title, { body }); } catch(e) {}
+    }
+    if (navigator.vibrate) { try { navigator.vibrate([150, 80, 150]); } catch(e) {} }
+  }
+
+  // Expose helper so any train list/poll can trigger 2-3 min nearby alerts
+  window.checkNearbyOvertakeAlerts = function(trains) {
+    if (!Array.isArray(trains) || !trains.length) return;
+    const refLat = userLat ?? (window.map && window.map.getCenter ? window.map.getCenter().lat : null);
+    const refLng = userLng ?? (window.map && window.map.getCenter ? window.map.getCenter().lng : null);
+    if (refLat === null || refLng === null) return;
+
+    const now = Date.now();
+    for (const t of trains) {
+      if (typeof t.lat !== "number" || typeof t.lng !== "number") continue;
+      const distKm = haversineKm(refLat, refLng, t.lat, t.lng);
+      const speedKmh = Math.max(20, Number(t.speedKmh || t.speed || 60));
+      const etaMins = (distKm / speedKmh) * 60;
+
+      // Alert when train is within 1.5 to 3.5 minutes (approx 2-5 km away)
+      if (distKm <= 6 && etaMins >= 0.5 && etaMins <= 3.5) {
+        const key = String(t.trainNumber || t.trainNo || "");
+        const last = notifiedTrains.get(key) || 0;
+        if (now - last < 10 * 60 * 1000) continue; // 10 min cooldown
+        notifiedTrains.set(key, now);
+
+        const mins = Math.max(1, Math.round(etaMins));
+        const name = t.trainName ? ` ${t.trainName}` : "";
+        showToast(
+          `Nearby Train Alert (~${mins} min)`,
+          `${key}${name} is ${distKm.toFixed(1)} km away • ${Math.round(speedKmh)} km/h`
+        );
+        break;
+      }
+    }
+  };
+})();
+</script>
 </body>
 </html>

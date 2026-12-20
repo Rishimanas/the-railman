@@ -19,6 +19,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class LiveRadarService {
+    // --- Multi-User 5-Second In-Memory Snapshot Cache ---
+    private volatile long cachedSnapshotAtMs = 0L;
+    private volatile List<LiveTrainPositionDTO> cachedSnapshot = java.util.Collections.emptyList();
+    private final Object snapshotLock = new Object();
 
     public static class OvertakeEvent {
         public String id;
