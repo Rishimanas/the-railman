@@ -19,10 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class LiveRadarService {
-    // --- Multi-User 5-Second In-Memory Snapshot Cache ---
-    private volatile long cachedSnapshotAtMs = 0L;
-    private volatile List<LiveTrainPositionDTO> cachedSnapshot = java.util.Collections.emptyList();
-    private final Object snapshotLock = new Object();
 
     public static class OvertakeEvent {
         public String id;
@@ -187,14 +183,7 @@ public class LiveRadarService {
         int nowSec = getCurrentIstSeconds();
         List<LiveTrainPositionDTO> liveList = new ArrayList<>();
 
-        List<String> _prio = new ArrayList<>(candidateTrains);
-        _prio.sort((a, b) -> {
-            int pa = (a.startsWith("1") || a.startsWith("2")) ? 0 : (a.startsWith("00") ? 2 : 1);
-            int pb = (b.startsWith("1") || b.startsWith("2")) ? 0 : (b.startsWith("00") ? 2 : 1);
-            return Integer.compare(pa, pb);
-        });
-        for (String trainNo : _prio) {
-            if (trainNo.startsWith("00")) continue;
+        for (String trainNo : candidateTrains) {
             List<LiveTrainPositionDTO> rakes = calculateAllActiveRakes(trainNo, nowSec);
             for (LiveTrainPositionDTO pos : rakes) {
                 if (pos.lat >= minLat && pos.lat <= maxLat && pos.lng >= minLng && pos.lng <= maxLng) {
@@ -239,31 +228,6 @@ public class LiveRadarService {
     private int getCurrentIstSeconds() {
         ZonedDateTime nowIst = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"));
         return nowIst.getHour() * 3600 + nowIst.getMinute() * 60 + nowIst.getSecond();
-    }
-
-    private boolean isValidOriginDay(String runsOnRaw, LocalDate originDate, String trainNumber) {
-        if (runsOnRaw == null || runsOnRaw.trim().isEmpty()) {
-            // 0xxxx specials without explicit running days must NOT clutter daily radar
-            return !(trainNumber != null && trainNumber.startsWith("0"));
-        }
-        String r = runsOnRaw.trim().toUpperCase();
-        if (r.contains("DAILY") || r.contains("ALL") || r.equals("1111111") || r.equals("Y,Y,Y,Y,Y,Y,Y")) {
-            return true;
-        }
-        String dow = originDate.getDayOfWeek().name().substring(0, 3); // MON, TUE, WED...
-        int dowIdx = originDate.getDayOfWeek().getValue() - 1; // 0=MON .. 6=SUN
-
-        // Handle 7-char binary mask like "1010100"
-        if (r.matches("[01]{7}")) {
-            return r.charAt(dowIdx) == '1';
-        }
-        // Handle comma/space-separated Y/N flags like "Y,N,Y,N,Y,N,N"
-        String[] parts = r.split("[,\\s/]+");
-        if (parts.length == 7 && (parts[0].equals("Y") || parts[0].equals("N"))) {
-            return parts[dowIdx].equals("Y");
-        }
-        // Handle day names like "MON,WED,FRI" or "TUE THU"
-        return r.contains(dow);
     }
 
     private String buildRelativeDayLabel(LocalDate originDate, LocalDate todayIst) {
@@ -367,7 +331,7 @@ public class LiveRadarService {
                 if (cumArr[i] != -1 && cumDep[i] != -1 && cumDep[i] > cumArr[i]) {
                     if (queryTime >= cumArr[i] && queryTime <= cumDep[i]) {
                         int inferredDay = (int) (cumArr[i] / 86400L) + 1;
-                        LocalDate checkOrigin = todayIst.minusDays(Math.max(0, inferredDay - 1)); if (!isValidOriginDay(allStops.get(0).getRunsOn(), checkOrigin, trainNumber)) break;
+                        if (!isTrainRunningToday(trainNumber, inferredDay, allStops.get(i).getRunsOn())) break;
                         Station platformSt = stationCache.get(allStops.get(i).getStationCode().toUpperCase());
                         if (platformSt == null) continue;
 
@@ -415,7 +379,7 @@ public class LiveRadarService {
 
                     if (queryTime >= segStart && queryTime <= segEnd) {
                         int inferredDay = (int) (segStart / 86400L) + 1;
-                        LocalDate checkOrigin = todayIst.minusDays(Math.max(0, inferredDay - 1)); if (!isValidOriginDay(allStops.get(0).getRunsOn(), checkOrigin, trainNumber)) break;
+                        if (!isTrainRunningToday(trainNumber, inferredDay, allStops.get(i).getRunsOn())) break;
 
                         Station s1 = stationCache.get(allStops.get(i).getStationCode().toUpperCase());
                         Station s2 = stationCache.get(allStops.get(i + 1).getStationCode().toUpperCase());
