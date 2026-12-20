@@ -239,6 +239,11 @@ public class LiveRadarService {
     }
 
     private List<LiveTrainPositionDTO> calculateAllActiveRakes(String trainNumber, int nowSec) {
+        if (trainNumber == null || trainNumber.trim().isEmpty()) return java.util.Collections.emptyList();
+        String tnClean = trainNumber.trim();
+        if (tnClean.startsWith("00")) {
+            return java.util.Collections.emptyList();
+        }
         List<TrainSchedule> allStops = scheduleCache.get(trainNumber);
         if (allStops == null || allStops.isEmpty()) {
             allStops = scheduleRepo.findByTrainNumberOrderByStopSequenceAsc(trainNumber);
