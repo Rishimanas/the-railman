@@ -657,7 +657,7 @@ public class LiveRadarService {
             Integer delayMin = e.getValue();
             if (tn.isEmpty() || delayMin == null) continue;
             // Store delay in liveDelayCache with current timestamp
-            liveDelayCache.put(tn, Math.max(0, delayMin));
+            if (delayMin >= 0 && delayMin <= 480) { liveDelayCache.put(tn, delayMin); }
             count++;
         }
         return count;
