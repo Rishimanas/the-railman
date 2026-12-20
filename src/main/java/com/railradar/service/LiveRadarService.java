@@ -37,6 +37,7 @@ public class LiveRadarService {
     private final Map<String, List<TrainSchedule>> scheduleCache = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> stationToTrainsIndex = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
+    private final java.util.Set<String> cancelledTrains = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final List<OvertakeEvent> overtakeEvents = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Double> prevTrainPairDiff = new ConcurrentHashMap<>();
 
@@ -127,7 +128,7 @@ public class LiveRadarService {
 
     public void updateTrainDelay(String trainNumber, int delayMinutes) {
         if (trainNumber != null) {
-            liveDelayCache.put(trainNumber.trim(), Math.max(0, delayMinutes));
+            liveDelayCache.put(trainNumber.trim(), Math.max(-60, Math.min(480, delayMinutes)));
         }
     }
 
@@ -239,9 +240,9 @@ public class LiveRadarService {
     }
 
     private List<LiveTrainPositionDTO> calculateAllActiveRakes(String trainNumber, int nowSec) {
-        if (trainNumber == null || trainNumber.trim().isEmpty()) return java.util.Collections.emptyList();
+                if (trainNumber == null || trainNumber.trim().isEmpty()) return java.util.Collections.emptyList();
         String tnClean = trainNumber.trim();
-        if (tnClean.startsWith("00")) {
+        if (tnClean.startsWith("00") || cancelledTrains.contains(tnClean)) {
             return java.util.Collections.emptyList();
         }
         List<TrainSchedule> allStops = scheduleCache.get(trainNumber);
@@ -648,17 +649,22 @@ public class LiveRadarService {
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
-    public int applyBulkDelays(java.util.Map<String, Integer> delays) {
+        public int applyBulkDelays(java.util.Map<String, Integer> delays) {
         if (delays == null || delays.isEmpty()) return 0;
-        long now = System.currentTimeMillis();
         int count = 0;
         for (java.util.Map.Entry<String, Integer> e : delays.entrySet()) {
             String tn = e.getKey() != null ? e.getKey().trim() : "";
-            Integer delayMin = e.getValue();
-            if (tn.isEmpty() || delayMin == null) continue;
-            // Store delay in liveDelayCache with current timestamp
-            if (delayMin >= 0 && delayMin <= 480) { liveDelayCache.put(tn, delayMin); }
-            count++;
+            Integer val = e.getValue();
+            if (tn.isEmpty() || val == null) continue;
+            if (val == -999) {
+                cancelledTrains.add(tn);
+                liveDelayCache.remove(tn);
+                count++;
+            } else if (val >= -60 && val <= 480) {
+                cancelledTrains.remove(tn);
+                liveDelayCache.put(tn, val);
+                count++;
+            }
         }
         return count;
     }
