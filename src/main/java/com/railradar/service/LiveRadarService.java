@@ -177,9 +177,7 @@ public class LiveRadarService {
             }
         }
 
-        if (candidateTrains.isEmpty()) {
-            candidateTrains.addAll(scheduleCache.keySet());
-        }
+        if (candidateTrains.size() < 200) { candidateTrains.addAll(scheduleCache.keySet()); }
 
         int nowSec = getCurrentIstSeconds();
         List<LiveTrainPositionDTO> liveList = new ArrayList<>();
