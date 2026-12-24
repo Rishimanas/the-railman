@@ -341,7 +341,7 @@ public class LiveRadarService {
             long lastArrSec = (cumArr[n - 1] != -1) ? cumArr[n - 1] : cumDep[n - 1];
 
             // Rule A: Ready to depart from source (10 min / 600s before departure)
-            if (matchedRake == null && firstDepSec != -1 && queryTime >= (firstDepSec - 600) && queryTime < firstDepSec) {
+            if (matchedRake == null && firstDepSec != -1 && queryTime >= (firstDepSec - 600) && queryTime < firstDepSec && isTrainRunningToday(trainNumber, 1, allStops.get(0).getRunsOn())) {
                 TrainSchedule originSt = allStops.get(0);
                 Station src = stationCache.get(originSt.getStationCode().toUpperCase());
                 if (src != null) {
@@ -366,7 +366,7 @@ public class LiveRadarService {
             }
 
             // Rule B: Arrived at destination (persist for 3 hours / 10800s, then disappear)
-            if (matchedRake == null && lastArrSec != -1 && queryTime >= lastArrSec && queryTime <= (lastArrSec + 10800)) {
+            if (matchedRake == null && lastArrSec != -1 && queryTime >= lastArrSec && queryTime <= (lastArrSec + 10800) && isTrainRunningToday(trainNumber, (int)(lastArrSec / 86400L) + 1, allStops.get(n - 1).getRunsOn())) {
                 TrainSchedule destSt = allStops.get(n - 1);
                 Station dst = stationCache.get(destSt.getStationCode().toUpperCase());
                 if (dst != null) {
