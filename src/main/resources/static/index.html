@@ -505,7 +505,7 @@
 
       const distLine = isStanding
         ? `<span style="color:#facc15;font-weight:700;">At Platform (0 km)</span>`
-        : `<span style="color:#facc15;font-weight:700;">${dist} km</span> from ${stCode || stName}`;
+        : `<span style="color:#facc15;font-weight:700;">${dist} km</span> from ${stName || stCode}`;
 
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
