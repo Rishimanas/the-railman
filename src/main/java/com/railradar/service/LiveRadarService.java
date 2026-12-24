@@ -222,7 +222,12 @@ public class LiveRadarService {
         }
 
         LiveTrainPositionDTO primary = rakes.get(0);
-        primary.activeRakes = rakes;
+        primary.activeRakes = new java.util.ArrayList<>();
+        for (LiveTrainPositionDTO r : rakes) {
+            if (r == primary) continue;
+            r.activeRakes = null;
+            primary.activeRakes.add(r);
+        }
         return primary;
     }
 
