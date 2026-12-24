@@ -158,6 +158,95 @@
       .map-tool-btn { padding: 6px 7px; font-size: 10.5px; }
       .bottom-card { bottom: 10px; left: 10px; right: 10px; width: auto; max-width: none; padding: 11px 12px; }
     }
+    /* === RAIL GRID BETA: SMART ZOOM HYBRID + MOBILE + LEGEND === */
+    .train-pill {
+      transition: all 0.15s ease;
+    }
+
+    /* India wide view (zoom < 7): sleek glowing radar dots only */
+    .leaflet-container.zoom-low .train-pill:not(.pill-active) {
+      width: 10px !important;
+      height: 10px !important;
+      min-width: 10px !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      border-radius: 50% !important;
+      font-size: 0 !important;
+      line-height: 0 !important;
+      color: transparent !important;
+      border: 1.5px solid rgba(255, 255, 255, 0.9) !important;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
+      overflow: hidden !important;
+    }
+    .leaflet-container.zoom-low .train-pill:not(.pill-active) .day-tag {
+      display: none !important;
+    }
+
+    /* State / Division view (zoom >= 7): compact micro-tag without day-tag clutter */
+    .leaflet-container.zoom-mid .train-pill:not(.pill-active) {
+      padding: 1px 5px !important;
+      font-size: 10px !important;
+      border-radius: 4px !important;
+      letter-spacing: 0.2px;
+      line-height: 1.2 !important;
+    }
+    .leaflet-container.zoom-mid .train-pill:not(.pill-active) .day-tag {
+      display: none !important;
+    }
+
+    /* Selected train stays full blue pill at ALL zoom levels */
+    .train-pill.pill-active {
+      font-size: 11.5px !important;
+      padding: 4px 10px !important;
+      border-radius: 999px !important;
+      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+    }
+
+    /* Compact color legend (bottom-right) */
+    .rg-legend {
+      position: fixed;
+      right: 12px;
+      bottom: 52px;
+      z-index: 950;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #f1f5f9;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: system-ui, -apple-system, sans-serif;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+    .rg-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Mobile responsive tweaks */
+    @media (max-width: 640px) {
+      .rg-legend {
+        right: 8px;
+        bottom: 64px;
+        font-size: 10px;
+        padding: 4px 8px;
+        gap: 7px;
+      }
+      .train-pill.pill-active {
+        font-size: 10.5px !important;
+        padding: 3px 8px !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -738,7 +827,19 @@
     let mapMoveTimer = null;
     let isMapInteracting = false;
     map.on('movestart zoomstart', () => { isMapInteracting = true; });
+    function updateZoomMarkerClass() {
+      const container = map.getContainer();
+      const z = map.getZoom();
+      container.classList.remove('zoom-low', 'zoom-mid');
+      if (z < 7) {
+        container.classList.add('zoom-low');
+      } else {
+        container.classList.add('zoom-mid');
+      }
+    }
+    updateZoomMarkerClass();
     map.on('moveend zoomend', () => {
+      updateZoomMarkerClass();
       isMapInteracting = false;
       clearTimeout(mapMoveTimer);
       mapMoveTimer = setTimeout(refreshMapLayers, 250);
