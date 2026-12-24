@@ -128,7 +128,7 @@ public class LiveRadarService {
 
     public void updateTrainDelay(String trainNumber, int delayMinutes) {
         if (trainNumber != null) {
-            liveDelayCache.put(trainNumber.trim(), Math.max(-60, Math.min(480, delayMinutes)));
+            liveDelayCache.put(trainNumber.trim(), Math.max(-60, Math.min(1440, delayMinutes)));
         }
     }
 
