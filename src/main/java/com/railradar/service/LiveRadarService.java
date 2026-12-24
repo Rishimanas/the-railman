@@ -261,6 +261,7 @@ public class LiveRadarService {
         CrowdGpsService.FusedCrowdLocation crowd = crowdGpsService.getFusedLocation(trainNumber);
         if (crowd != null) {
             LiveTrainPositionDTO cDto = buildFromCrowdGps(trainNumber, allStops, crowd);
+            if (cDto == null) { /* GPS off-route, fallback to schedule+delay */ }
             cDto.runInstanceLabel = "Today";
             cDto.originDayName = todayIst.getDayOfWeek().name().substring(0, 3);
             return List.of(cDto);
@@ -336,6 +337,63 @@ public class LiveRadarService {
 
             LiveTrainPositionDTO matchedRake = null;
 
+            long firstDepSec = cumDep[0];
+            long lastArrSec = (cumArr[n - 1] != -1) ? cumArr[n - 1] : cumDep[n - 1];
+
+            // Rule A: Ready to depart from source (10 min / 600s before departure)
+            if (matchedRake == null && firstDepSec != -1 && queryTime >= (firstDepSec - 600) && queryTime < firstDepSec) {
+                TrainSchedule originSt = allStops.get(0);
+                Station src = stationCache.get(originSt.getStationCode().toUpperCase());
+                if (src != null) {
+                    LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
+                    dto.trainNumber = trainNumber;
+                    dto.trainName = allStops.get(0).getTrainName();
+                    dto.lat = src.getLatitude();
+                    dto.lng = src.getLongitude();
+                    dto.speedKmph = 0;
+                    dto.crossingStationCode = src.getCode();
+                    dto.crossingStationName = src.getName();
+                    dto.crossingDistanceKm = 0.0;
+                    dto.crossingStatus = "Ready to depart from " + src.getName();
+                    dto.nearestStationCode = src.getCode();
+                    dto.nearestStationName = src.getName();
+                    dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : ("Day -" + runDayShift));
+                    dto.delayMinutes = delayMins;
+                    dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
+                    dto.onboardCount = 0;
+                    matchedRake = dto;
+                }
+            }
+
+            // Rule B: Arrived at destination (persist for 3 hours / 10800s, then disappear)
+            if (matchedRake == null && lastArrSec != -1 && queryTime >= lastArrSec && queryTime <= (lastArrSec + 10800)) {
+                TrainSchedule destSt = allStops.get(n - 1);
+                Station dst = stationCache.get(destSt.getStationCode().toUpperCase());
+                if (dst != null) {
+                    long actualArrSec = (lastArrSec + delayMins * 60L) % 86400L;
+                    if (actualArrSec < 0) actualArrSec += 86400L;
+                    String arrTimeStr = String.format("%02d:%02d", actualArrSec / 3600L, (actualArrSec % 3600L) / 60L);
+
+                    LiveTrainPositionDTO dto = new LiveTrainPositionDTO();
+                    dto.trainNumber = trainNumber;
+                    dto.trainName = allStops.get(0).getTrainName();
+                    dto.lat = dst.getLatitude();
+                    dto.lng = dst.getLongitude();
+                    dto.speedKmph = 0;
+                    dto.crossingStationCode = dst.getCode();
+                    dto.crossingStationName = dst.getName();
+                    dto.crossingDistanceKm = 0.0;
+                    dto.crossingStatus = "Arrived " + dst.getName() + " at " + arrTimeStr;
+                    dto.nearestStationCode = dst.getCode();
+                    dto.nearestStationName = dst.getName();
+                    dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : ("Day -" + runDayShift));
+                    dto.delayMinutes = delayMins;
+                    dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
+                    dto.onboardCount = 0;
+                    matchedRake = dto;
+                }
+            }
+
             for (int i = 0; i < n; i++) {
                 if (cumArr[i] != -1 && cumDep[i] != -1 && cumDep[i] > cumArr[i]) {
                     if (queryTime >= cumArr[i] && queryTime <= cumDep[i]) {
@@ -368,7 +426,7 @@ public class LiveRadarService {
                         dto.lastDeparture = commSection[4];
                         dto.nextArrival = commSection[5];
                         dto.delayMinutes = delayMins;
-                        dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
+                        dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
                         dto.onboardCount = 0;
                         dto.speedKmph = 0;
                         dto.runInstanceLabel = relLabel;
@@ -449,7 +507,7 @@ public class LiveRadarService {
                         dto.lastDeparture = commSection[4];
                         dto.nextArrival = commSection[5];
                         dto.delayMinutes = delayMins;
-                        dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : "On Time";
+                        dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
                         dto.onboardCount = 0;
                         dto.speedKmph = estSpeedKmph;
                         dto.bearingDeg = calculateBearingDeg(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
