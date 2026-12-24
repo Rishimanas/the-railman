@@ -247,6 +247,33 @@
         padding: 3px 8px !important;
       }
     }
+    /* === AUTO USER LOCATION DOT & DISTANCE BADGE === */
+    .rg-user-dot {
+      width: 14px;
+      height: 14px;
+      background: #0ea5e9;
+      border: 2.5px solid #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 6px rgba(14, 165, 233, 0.3);
+    }
+    .rg-dist-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 1200;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: system-ui, -apple-system, sans-serif;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: none;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -996,6 +1023,12 @@
         }
       } catch (e) {
       } finally {
+        if (typeof selectedTrainMarker !== 'undefined' && selectedTrainMarker) {
+          const ll = selectedTrainMarker.getLatLng();
+          autoFetchUserLocationOnSearch(trainNumber, ll.lat, ll.lng);
+        } else {
+          autoFetchUserLocationOnSearch(trainNumber, null, null);
+        }
         btn.textContent = '🎯 Locate Train';
       }
     }
@@ -1155,5 +1188,6 @@
     setInterval(pollRailfanOvertakes, 15000);
     setTimeout(pollRailfanOvertakes, 3500);
   </script>
+  <div id="rgDistToast" class="rg-dist-toast"></div>
 </body>
 </html>
