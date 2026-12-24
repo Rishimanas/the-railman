@@ -341,7 +341,7 @@ public class LiveRadarService {
             long lastArrSec = (cumArr[n - 1] != -1) ? cumArr[n - 1] : cumDep[n - 1];
 
             // Rule A: Ready to depart from source (10 min / 600s before departure)
-            if (matchedRake == null && firstDepSec != -1 && queryTime >= (firstDepSec - 600) && queryTime < firstDepSec && isTrainRunningToday(trainNumber, 1, allStops.get(0).getRunsOn())) {
+            if (matchedRake == null && firstDepSec != -1 && queryTime >= (firstDepSec - 3600) && queryTime < firstDepSec && isTrainRunningToday(trainNumber, 1, allStops.get(0).getRunsOn())) {
                 TrainSchedule originSt = allStops.get(0);
                 Station src = stationCache.get(originSt.getStationCode().toUpperCase());
                 if (src != null) {
@@ -357,7 +357,7 @@ public class LiveRadarService {
                     dto.crossingStatus = "Ready to depart from " + src.getName();
                     dto.nearestStationCode = src.getCode();
                     dto.nearestStationName = src.getName();
-                    dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : ("Day -" + runDayShift));
+                    LocalDate rOriginDate = todayIst.minusDays(runDayShift); dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : rOriginDate.getDayOfWeek().name().substring(0, 3)); dto.originDayName = rOriginDate.getDayOfWeek().name().substring(0, 3);
                     dto.delayMinutes = delayMins;
                     dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
                     dto.onboardCount = 0;
@@ -383,10 +383,10 @@ public class LiveRadarService {
                     dto.crossingStationCode = dst.getCode();
                     dto.crossingStationName = dst.getName();
                     dto.crossingDistanceKm = 0.0;
-                    dto.crossingStatus = "Arrived " + dst.getName() + " at " + arrTimeStr;
+                    dto.speedKmph = 0; dto.crossingStatus = "Arrived " + dst.getName() + " at " + arrTimeStr;
                     dto.nearestStationCode = dst.getCode();
                     dto.nearestStationName = dst.getName();
-                    dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : ("Day -" + runDayShift));
+                    LocalDate rOriginDate = todayIst.minusDays(runDayShift); dto.runInstanceLabel = (runDayShift == 0) ? "Today" : ((runDayShift == 1) ? "Yesterday" : rOriginDate.getDayOfWeek().name().substring(0, 3)); dto.originDayName = rOriginDate.getDayOfWeek().name().substring(0, 3);
                     dto.delayMinutes = delayMins;
                     dto.liveSource = (delayMins > 0) ? ("Running " + delayMins + "m late") : (delayMins < 0 ? ("Early " + Math.abs(delayMins) + "m") : "On Time");
                     dto.onboardCount = 0;
