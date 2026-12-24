@@ -422,15 +422,12 @@ public class LiveRadarService {
                         double crossDist = Math.round(haversineKm(lat, lng, crossingSt.getLatitude(), crossingSt.getLongitude()) * 10.0) / 10.0;
                         double distFromPrev = Math.round(haversineKm(lat, lng, s1.getLatitude(), s1.getLongitude()) * 10.0) / 10.0;
 
+                        double distToNext = Math.round(haversineKm(lat, lng, s2.getLatitude(), s2.getLongitude()) * 10.0) / 10.0;
                         String opStatus;
-                        if (distFromPrev <= 4.5 && isScheduledHalt(allStops.get(i))) {
-                            opStatus = "Departed from " + s1.getName();
-                        } else if (crossDist <= 2.5 && !isScheduledHalt(allStops.get(i)) && crossingSt.getCode().equals(s1.getCode())) {
-                            opStatus = "Crossed " + s1.getName();
-                        } else if (crossDist <= 2.5) {
-                            opStatus = "Crossed " + crossingSt.getName();
+                        if (distFromPrev <= 2.5 && isScheduledHalt(allStops.get(i))) {
+                            opStatus = "Departed from " + s1.getName() + " · " + distToNext + " km to " + s2.getName();
                         } else {
-                            opStatus = "Passing Near " + crossingSt.getName();
+                            opStatus = distToNext + " km to " + s2.getName();
                         }
 
                         String[] commSection = findCommercialSection(allStops, i, s1, s2);
