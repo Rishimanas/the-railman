@@ -1,12 +1,11 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /app
+COPY maven-settings.xml /root/.m2/settings.xml
 COPY pom.xml .
-RUN mvn -B -Dhttp.keepAlive=false -Dmaven.wagon.http.pool=false \
-    -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 \
-    dependency:resolve dependency:resolve-plugins || true
+RUN mvn -B dependency:resolve dependency:resolve-plugins || true
 COPY src ./src
 COPY data ./data
-RUN mvn -B -DskipTests -Dhttp.keepAlive=false -Dmaven.wagon.http.pool=false clean package
+RUN mvn -B -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
