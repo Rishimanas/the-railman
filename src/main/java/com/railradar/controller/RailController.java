@@ -255,7 +255,7 @@ public class RailController {
     public ResponseEntity<java.util.Map<String, Object>> updateBulkDelays(
             @RequestHeader(value = "X-API-KEY", required = false) String apiKey,
             @RequestBody java.util.Map<String, Integer> delays) {
-        String expectedKey = System.getenv("DELAY_API_KEY");
+        String expectedKey = System.getenv("BULK_PUSH_SECRET");
         if (expectedKey == null || expectedKey.isBlank() || !expectedKey.equals(apiKey)) {
             return ResponseEntity.status(401).body(java.util.Map.of("status", "unauthorized"));
         }
