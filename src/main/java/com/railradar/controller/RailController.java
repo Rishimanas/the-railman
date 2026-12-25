@@ -252,8 +252,14 @@ public class RailController {
         return radarService.getRecentOvertakes();
     }
     @PostMapping("/radar/delays/bulk")
-    public java.util.Map<String, Object> updateBulkDelays(@RequestBody java.util.Map<String, Integer> delays) {
+    public ResponseEntity<java.util.Map<String, Object>> updateBulkDelays(
+            @RequestHeader(value = "X-API-KEY", required = false) String apiKey,
+            @RequestBody java.util.Map<String, Integer> delays) {
+        String expectedKey = System.getenv("DELAY_API_KEY");
+        if (expectedKey == null || expectedKey.isBlank() || !expectedKey.equals(apiKey)) {
+            return ResponseEntity.status(401).body(java.util.Map.of("status", "unauthorized"));
+        }
         int updated = radarService.applyBulkDelays(delays);
-        return java.util.Map.of("status", "ok", "updated", updated);
+        return ResponseEntity.ok(java.util.Map.of("status", "ok", "updated", updated));
     }
 }
