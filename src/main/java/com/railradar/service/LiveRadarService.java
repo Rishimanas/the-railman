@@ -34,6 +34,8 @@ public class LiveRadarService {
     private final CrowdGpsService crowdGpsService;
 
     private final Map<String, Station> stationCache = new ConcurrentHashMap<>();
+    private final Map<String, List<LiveTrainPositionDTO>> cachedBoundsResult = new ConcurrentHashMap<>();
+    private final Map<String, Long> cachedBoundsTime = new ConcurrentHashMap<>();
     private final Map<String, List<TrainSchedule>> scheduleCache = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> stationToTrainsIndex = new ConcurrentHashMap<>();
     private final Map<String, Integer> liveDelayCache = new ConcurrentHashMap<>();
@@ -161,6 +163,17 @@ public class LiveRadarService {
     }
 
     public List<LiveTrainPositionDTO> getLiveTrainsInBounds(double minLat, double maxLat, double minLng, double maxLng) {
+        String cacheKey = Math.round(minLat) + ":" + Math.round(maxLat) + ":" + Math.round(minLng) + ":" + Math.round(maxLng);
+        long nowMs = System.currentTimeMillis();
+        Long lastTs = cachedBoundsTime.get(cacheKey);
+        if (lastTs != null && (nowMs - lastTs) < 10000L) {
+            List<LiveTrainPositionDTO> cached = cachedBoundsResult.get(cacheKey);
+            if (cached != null) return cached;
+        }
+        if (cachedBoundsResult.size() > 50) {
+            cachedBoundsResult.clear();
+            cachedBoundsTime.clear();
+        }
         if (scheduleCache.isEmpty() || stationCache.isEmpty()) {
             refreshMemoryCaches();
         }
@@ -193,6 +206,8 @@ public class LiveRadarService {
         }
 
         detectOvertakesAndCrossings(liveList);
+        cachedBoundsResult.put(cacheKey, liveList);
+        cachedBoundsTime.put(cacheKey, nowMs);
         return liveList;
     }
 
