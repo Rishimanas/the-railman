@@ -276,7 +276,7 @@
     }
     /* Smooth train marker gliding */
     .leaflet-marker-icon {
-      transition: transform 1.1s linear !important;
+      transition: none !important;
       will-change: transform;
     }
     .leaflet-zoom-anim .leaflet-marker-icon {
@@ -464,7 +464,7 @@
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(pos => {
-        map.setView([pos.coords.latitude, pos.coords.longitude], 10);
+        map.setView([pos.coords.latitude, pos.coords.longitude], 10); setTimeout(refreshMapLayers, 300); // 10);
       }, () => {}, { timeout: 6000 });
     }
 
