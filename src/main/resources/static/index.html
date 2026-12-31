@@ -274,6 +274,14 @@
       display: none;
       white-space: nowrap;
     }
+    /* Smooth train marker gliding */
+    .leaflet-marker-icon {
+      transition: transform 8s linear !important;
+      will-change: transform;
+    }
+    .leaflet-zoom-anim .leaflet-marker-icon {
+      transition: none !important;
+    }
   </style>
 </head>
 <body>
