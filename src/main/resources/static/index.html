@@ -463,7 +463,7 @@
     updateIstClock();
 
     if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(pos => {
+      navigator.geolocation.getCurrentPosition(pos => { const btn = document.querySelector('.loc-btn, button'); if (btn && btn.textContent.includes('Locating')) btn.textContent = '📍 My Location';
         map.setView([pos.coords.latitude, pos.coords.longitude], 10); setTimeout(refreshMapLayers, 300); // 10);
       }, () => {}, { timeout: 6000 });
     }
@@ -1089,7 +1089,7 @@
 
     function reportSpottedHere() {
       if (!activeTrainNo || !navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(pos => {
+      navigator.geolocation.getCurrentPosition(pos => { const btn = document.querySelector('.loc-btn, button'); if (btn && btn.textContent.includes('Locating')) btn.textContent = '📍 My Location';
         fetch('/api/radar/gps-ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1193,6 +1193,7 @@
 
     refreshMapLayers();
     setInterval(refreshLiveRadarTrains, 12000);
+    map.on('moveend', refreshLiveRadarTrains);
     setInterval(pollRailfanOvertakes, 15000);
     setTimeout(pollRailfanOvertakes, 3500);
   </script>
